@@ -1,6 +1,6 @@
 # Spike de transporte WhatsApp
 
-Pesquisa de 28/11/2026. Recomendação para aprovação: testar primeiro a **WhatsApp Cloud API oficial da Meta**. A documentação descreve o requisito determinante: uma mensagem de carrossel nativa montada em tempo de execução, com imagem, texto e URL próprios por carta, sem cadastro em catálogo ou aprovação de template dentro da janela de atendimento. A inspeção foi documental. A entrega e a renderização ainda precisam ser medidas no número de teste.
+Pesquisa de 28/11/2026. Decisão aprovada em 28/11/2026: testar primeiro a **WhatsApp Cloud API oficial da Meta**. A documentação descreve o requisito determinante: uma mensagem de carrossel nativa montada em tempo de execução, com imagem, texto e URL próprios por carta, sem cadastro em catálogo ou aprovação de template dentro da janela de atendimento. A inspeção foi documental. A entrega e a renderização ainda precisam ser medidas no número de teste.
 
 ## Comparação
 
@@ -27,7 +27,9 @@ O repositório do protótipo não contém integração WAHA ou BrOrlandi no base
 2. **Infobip se o onboarding direto for o bloqueio.** Usa a mesma Cloud API. Vale verificar o remetente de trial antes de propor uma assinatura. Se o problema estiver no formato da própria Meta, um BSP pode reproduzir a mesma limitação. Se for necessário mudar de mecanismo, o candidato técnico mais diretamente comprovado é WuzAPI, com a ressalva de retry e compatibilidade. Mudar a tecnologia da POC requer aprovação.
 3. **Custo e regras no Brasil.** Desde outubro de 2026, a documentação consultada prevê 1.000 mensagens de serviço entregues por número/mês incluídas e cobrança após a franquia. A tabela publicada em USD lista US$0,0068 por entrega de serviço para o Brasil após a franquia. Confirmar moeda, categoria, data de vigência e franquia na conta usada antes de qualquer envio faturável. Custos de hospedagem e modelo são separados. A Meta documenta mensagens de serviço com IA de terceiro e uma categoria separada para provedores de IA de propósito geral, objeto de disputa no Brasil. O uso proposto é um atendimento especializado em compras de MTG; confirmar enquadramento e política da conta antes de lançamento. Em produção, manter caminho explícito de atendimento humano, privacidade e opt-in quando aplicável. [Preços Meta](https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing/) · [Tabela USD](https://www.gupshup.ai/resources/wp-content/uploads/2026/11/USD_Oct2026.pdf) · [Categoria IA](https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing/ai-providers/) · [CADE](https://www.gov.br/cade/pt-br/assuntos/noticias/cade-mantem-multa-diaria-contra-meta-e-whatsapp-por-descumprimento-de-medida-preventiva) · [Política](https://whatsappbusiness.com/policy/)
 
-## POC mínima após aprovação
+## POC aprovada
+
+Veja a [configuração do serviço de teste](whatsapp-meta-poc.md).
 
 - Usar número de teste, destinatários inscritos e token de teste em variáveis protegidas. Para a recepção, configurar webhook HTTPS e validar o App Secret, assinatura e IDs do remetente/número. O teste pode usar ofertas rotuladas como fixtures quando os lojistas estiverem bloqueados.
 - Receber mensagem e TXT como documento. Conferir decodificação, quantidades, edição de item e isolamento de duas conversas. Repetir o mesmo webhook e verificar uma única mutação e o recibo de envio. Verificar rejeição de assinatura inválida e que URL de mídia recebida é baixada usando credenciais somente onde previsto pelo provedor. [Webhooks](https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/create-webhook-endpoint/) · [Mídia](https://developers.facebook.com/documentation/business-messaging/whatsapp/business-phone-numbers/media/)

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { TextDecoder } from 'node:util';
 import { editList, filters, importList, listView, preferences, string } from './list.mjs';
 import { optimizePurchase } from './optimizer.mjs';
-import { planSummary, storePresentation } from './presentation.mjs';
+import { planSummary, storePresentation, textChunks } from './presentation.mjs';
 
 const instructions = `Você é um assistente de compras de Magic: The Gathering. Responda em português.
 Use get_list para consultar a lista. Mude a lista com tools apenas conforme a intenção do comprador.
@@ -141,30 +141,53 @@ export function createShoppingAgent({ catalog, sessions, model, transport, now =
     sessions.finishDelivery(input.conversation, key, receipt);
     return receipt;
   }
+  async function deliverText(input, key, text, storeId) {
+    const receipts = [];
+    for (const [index, part] of textChunks(text, transport.capabilities?.maxTextLength).entries()) {
+      receipts.push(await deliver(input, JSON.stringify([key, index]), { type: 'text', text: part, storeId }));
+      if (receipts.at(-1).reason === 'window_closed') break;
+    }
+    return receipts;
+  }
+  async function deliverImage(input, key, message) {
+    const receipt = await deliver(input, key, message);
+    if (!canFallback(receipt)) return [receipt];
+    const fallback = await deliverText(input, [key, 'text'], message.caption, message.storeId);
+    return [receipt, ...fallback];
+  }
+  function canFallback({ status, reason }) {
+    return status === 'failed' && !['window_closed', 'rate_limited', 'recipient_not_allowed',
+      'http_401', 'http_403'].includes(reason);
+  }
   async function sendPlan(input, name, args) {
     const state = sessions.get(input.conversation);
     const plan = state.plan;
     if (!plan || plan.revision !== state.revision || plan.planId !== args.plan_id)
       throw new Error('O plano mudou. Otimize a lista atual antes de enviar.');
     if (name === 'send_plan_summary') {
-      return { receipts: [await deliver(input, JSON.stringify([plan.planId, 'summary']), {
-        type: 'text', text: planSummary(plan),
-      })] };
+      return { receipts: await deliverText(input, [plan.planId, 'summary'], planSummary(plan)) };
     }
     const messages = storePresentation(plan, args, transport.capabilities);
     const receipts = [];
     for (const [index, message] of messages.entries()) {
       const offerIds = message.cards?.map(({ offerId }) => offerId) ?? [message.offerId];
       const key = JSON.stringify([plan.planId, args.store_id, index, offerIds]);
-      receipts.push(await deliver(input, key, message));
-      if (message.type === 'carousel' && receipts.at(-1).status === 'failed') {
-        for (const card of message.cards) {
-          receipts.push(await deliver(input, JSON.stringify([key, card.offerId, 'fallback']), {
-            type: 'image', storeId: args.store_id, imageUrl: card.imageUrl,
-            caption: [message.header, card.description, card.url].join('\n'),
-          }));
+      if (message.type === 'text') receipts.push(...await deliverText(input, key, message.text, message.storeId));
+      else if (message.type === 'image') receipts.push(...await deliverImage(input, key, message));
+      else {
+        const receipt = await deliver(input, key, message);
+        receipts.push(receipt);
+        if (canFallback(receipt)) {
+          for (const card of message.cards) {
+            receipts.push(...await deliverImage(input, JSON.stringify([key, card.offerId, 'fallback']), {
+              type: 'image', storeId: args.store_id, imageUrl: card.imageUrl,
+              caption: [message.header, card.description, card.url].join('\n'),
+            }));
+            if (receipts.at(-1).reason === 'window_closed') break;
+          }
         }
       }
+      if (receipts.at(-1)?.reason === 'window_closed') break;
     }
     return { receipts };
   }
@@ -172,7 +195,7 @@ export function createShoppingAgent({ catalog, sessions, model, transport, now =
     const { conversation, messageId } = input;
     const event = { role: 'user', content: [
       input.text ? string(input.text, 65_536) : '',
-      input.attachment ? 'O usuário enviou um documento TXT nesta mensagem. Use import_attachment se pedir importação.' : '',
+      input.attachment ? 'O usuário enviou um documento TXT nesta mensagem. Use import_attachment para adicionar a decklist, salvo se a legenda indicar outra intenção.' : '',
     ].filter(Boolean).join('\n') };
     let turn = sessions.begin(conversation, messageId, [event]);
     if (turn.finished) return turn.result;
@@ -213,7 +236,7 @@ export function createShoppingAgent({ catalog, sessions, model, transport, now =
       sessions.checkpoint(conversation, messageId, turn);
     }
     const reply = turn.messages.at(-1).content;
-    const receipt = reply ? await deliver(input, JSON.stringify([messageId, 'reply']), { type: 'text', text: reply }) : null;
+    const [receipt = null] = reply ? await deliverText(input, [messageId, 'reply'], reply) : [];
     turn.finished = true;
     turn.result = { reply, receipt };
     sessions.checkpoint(conversation, messageId, turn);
