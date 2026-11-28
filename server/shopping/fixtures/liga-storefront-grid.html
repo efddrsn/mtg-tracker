@@ -1,0 +1,35 @@
+<!doctype html>
+<!-- Synthetic fixture using the public store catalog structure at
+     https://github.com/kammradt/ligamagic-scrapper/blob/88d617a/examples/specific_store_example.html -->
+<html lang="pt-BR">
+<head><meta charset="utf-8"><title>Catálogo</title></head>
+<body>
+  <form>
+    <select name="txt_limit"><option value="30">30</option><option value="120">120</option></select>
+    <input type="checkbox" name="txt_estoque" value="1" checked>
+  </form>
+  <div class="cards">
+    <table class="ecomresp-tab">
+      <tr><td class="textoMaior">1-2 de <b>3</b></td>
+      <td><a class="ecomresp-paginacao" href="#"><b>1</b></a></td>
+      <td><a class="ecomresp-paginacao" href="./?view=ecom/itens&amp;tcg=1&amp;txt_estoque=1&amp;txt_limit=30&amp;page=2">2</a></td>
+      <td><a class="ecomresp-paginacao" href="./?view=ecom/itens&amp;tcg=1&amp;txt_estoque=1&amp;txt_limit=30&amp;page=2">&gt;</a></td></tr>
+    </table>
+    <div class="card-item">
+      <div class="card-img"><img alt="FOIL"></div>
+      <div class="card-desc">
+        <div class="title"><a href="./?view=ecom/item&amp;tcg=1&amp;card=793">Mox de Opala</a></div>
+        <div class="qty"><span>1</span>unid.</div>
+        <div class="price"><span class="align-price">R$ 4.275,00</span></div>
+      </div>
+    </div>
+    <div class="card-item">
+      <div class="card-desc">
+        <div class="title"><a href="./?view=ecom/item&amp;tcg=1&amp;card=128">Espadas em Arados</a></div>
+        <div class="qty"><div class="vidgmi"><div class="sample-digit">&nbsp;</div></div><div class="vidlbl">un.</div></div>
+        <div class="price"><div class="vidlbl">R$</div><div class="vidgmi"><div class="sample-digit">&nbsp;</div></div></div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

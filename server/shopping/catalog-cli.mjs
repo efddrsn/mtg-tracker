@@ -1,0 +1,67 @@
+import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import stores from '../../shared/stores.json' with { type: 'json' };
+import { openCatalog } from './catalog.mjs';
+import { LigaStorefrontConnector } from './liga-storefront.mjs';
+import { runCatalogCrawl, runDueCatalogCrawls } from './catalog-crawl.mjs';
+import { importScryfallCatalog } from './catalog-scryfall.mjs';
+
+const [command, ...args] = process.argv.slice(2);
+const usage = `node server/shopping/catalog-cli.mjs <comando>
+  seed                                 Cadastra as vitrines do protótipo e o Bazar de Bagdá
+  stores [nome]                         Mostra lojas e atualidade
+  register <id> <nome> <origem> [json]  Cadastra loja e política opcional
+  sample <id>                          Testa até três páginas sem publicar
+  full <id> [--dry-run]                 Coleta após amostra validada
+  resume <id>                          Libera nova amostra após verificação manual de acesso
+  runs [id]                            Mostra histórico, bloqueios e métricas
+  schedule [--watch]                   Executa trabalhos vencidos, opcionalmente a cada 60 s
+  scryfall                             Importa os cards físicos do bulk data Scryfall`;
+
+if (!command || ['-h', '--help', 'help'].includes(command)) {
+  console.log(usage);
+} else {
+  const catalog = openCatalog(join(process.env.SHOPPING_DATA_DIR ?? '.shopping-data', 'catalog.sqlite'));
+  const connector = new LigaStorefrontConnector();
+  const connectors = new Map([[connector.platform, connector]]);
+  const logger = (event) => console.log(JSON.stringify(event));
+  const crawlOptions = { logger, aggregateDailyLimit: Number(process.env.SHOPPING_DAILY_REQUESTS ?? 1000) };
+  try {
+    if (command === 'seed') {
+      for (const store of [...stores, { id: 'bazar-bagda', name: 'Bazar de Bagdá', origin: 'https://www.bazardebagda.com.br/' }]) {
+        // Existing access, policy, and validated origins come from the operator's registry.
+        const baseUrl = store.id === 'epicone' ? 'https://www.epicone.com.br/' : store.origin;
+        if (!catalog.getStore(store.id)) catalog.upsertStore({ id: store.id, name: store.name, baseUrl });
+      }
+      logger(catalog.listStores());
+    } else if (command === 'stores') {
+      logger(catalog.listStores(args[0]));
+    } else if (command === 'register') {
+      const [id, name, baseUrl, policy] = args;
+      logger(catalog.upsertStore({ id, name, baseUrl, crawlPolicy: policy ? JSON.parse(policy) : {} }));
+    } else if (command === 'sample' || command === 'full') {
+      const result = await runCatalogCrawl(catalog, connector, args[0], { ...crawlOptions,
+        type: command === 'sample' ? 'probe' : 'full', dryRun: command === 'sample' || args.includes('--dry-run') });
+      if (result.status !== 'complete') process.exitCode = 2;
+    } else if (command === 'resume') {
+      logger(catalog.resumeStore(args[0]));
+    } else if (command === 'runs') {
+      logger(catalog.runHistory(args[0]));
+    } else if (command === 'schedule') {
+      await runDueCatalogCrawls(catalog, connectors, crawlOptions);
+      while (args.includes('--watch')) {
+        await delay(60_000);
+        await runDueCatalogCrawls(catalog, connectors, crawlOptions);
+      }
+    } else if (command === 'scryfall') {
+      logger(await importScryfallCatalog(catalog, { logger }));
+    } else {
+      throw new Error(usage);
+    }
+  } catch (error) {
+    console.error(error.message);
+    process.exitCode = 1;
+  } finally {
+    catalog.close();
+  }
+}
