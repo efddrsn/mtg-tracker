@@ -32,3 +32,8 @@ it('does not allow a cross-origin source or a mismatched detail', async () => {
  await expect(c.fetchPage({baseUrl:'https://other.example/'})).rejects.toThrow('Unexpected');
  await expect(c.fetchPage({baseUrl:'https://mox.land/'})).rejects.toThrow('identity changed');
 });
+
+it('handles the observed merchant paragraph with br-separated labels', () => {
+ const description = '<p><strong>Nome original:</strong> Test Card<br><strong>Edição:</strong> Special Guests (SPG)<br><strong>Número de coleção:</strong> 162<br><strong>Raridade:</strong> Mítica Rara</p>';
+ expect(normalizeMoxlandProduct({...detail, description})[0]).toMatchObject({rawName:'Test Card', setCode:'spg',collectorNumber:'162',quantity:3,priceCents:1234});
+});

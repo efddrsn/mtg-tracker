@@ -29,3 +29,7 @@ O conector pode enriquecer listagens sem variantes abrindo as páginas individua
 Catálogo JSON confirmou 536 produtos (página 536 de 1 item presente; 537 vazia; páginas 268 e 269 com limite 2 confirmaram o fim). Exemplos de detalhe e página pública conferidos nesta sessão; preço e quantidade variam. O endpoint de lista não informa quantidade exata; o conector consulta cada produto, preserva ID da variante, e só oferece estoque quantitativo explícito. Idioma/condição não informados não são inventados. Execute `seed`, `sample moxland`, depois `full moxland` com orçamento suficiente. A primeira etapa não publica; a coleta completa passa pela mesma validação atômica e fica disponível para `search_offers` e otimização. Não confundir com cobertura LigaMagic.
 
 Outras vitrines verificadas por leitura de página: Magic Domain, UG CardShop e X1 Arena também retornaram bot_blocked. Neutral Ground e uma URL candidata de Mulligan não resolveram; não contam como bloqueadas. Oito lojas com bloqueio observado no total. Nenhuma delas foi descartada definitivamente.
+
+## Execução em GitHub Actions
+
+Run 46315179694 confirmou explicitamente `server: cloudflare` e `cf-mitigated: challenge` em cinco lojas (CardTutor, Mox Vault, Epic One, Bazar e Bolsa do Infinito), na primeira requisição. Na MoxLand, o coletor registrou 35 variantes com preço e quantidade conhecidos, 21 compráveis, em 20 produtos, antes de interromper por descrição com labels separados por BR em vez de LI. O parser foi atualizado e recebeu teste de regressão. A amostra não foi publicada.

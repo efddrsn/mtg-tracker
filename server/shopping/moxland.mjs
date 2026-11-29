@@ -15,11 +15,17 @@ function finish(value) {
 function metadata(description) {
   const $ = load(String(description ?? ''));
   const fields = new Map();
-  $('li').each((_, row) => {
-    const label = $(row).find('strong').first().text().trim().replace(/:$/, '');
-    const value = $(row).clone();
-    value.find('strong').first().remove();
-    if (label) fields.set(label, value.text().trim());
+  // Merchant descriptions use either list items or strong labels separated by br.
+  $('strong').each((_, node) => {
+    const label = $(node).text().trim().replace(/:$/, '');
+    if (!['Nome original', 'Edição', 'Número de coleção'].includes(label)) return;
+    let value = '';
+    for (let sibling = node.next; sibling; sibling = sibling.next) {
+      if (sibling.type === 'tag' && ['br', 'strong'].includes(sibling.name)) break;
+      value += $(sibling).text();
+    }
+    value = value.trim();
+    if (value && !fields.has(label)) fields.set(label, value);
   });
   const edition = fields.get('Edição') ?? '';
   const set = /\(([a-z0-9]{2,12})\)$/i.exec(edition)?.[1]?.toLowerCase() ?? null;
