@@ -4,7 +4,7 @@ Decisão aprovada em 28/11/2026. O serviço usa a [WhatsApp Cloud API da Meta](h
 
 ## Configuração
 
-1. Em **WhatsApp → API Setup** no painel da Meta, selecione o número de teste e cadastre o número do participante em **To**. Verifique-o pelo procedimento da Meta. Separe o **Phone Number ID**, token de teste e **App Secret**. O token de teste expira e pode precisar ser substituído para uma rodada posterior.
+1. Abra **WhatsApp → API Setup** no painel do app. Em **From**, selecione o número de teste que a Meta provisiona ao iniciar a Cloud API. Use o **Phone Number ID** desse remetente na configuração. Em **To**, cadastre e verifique o número de WhatsApp do participante que vai receber a mensagem. Para a POC, o número do participante pode continuar no WhatsApp que ele já usa. Associar telefone ou e-mail ao login da Meta é uma etapa independente. Se o acesso ao painel estiver em análise, retome por **API Setup** após a liberação. Separe também o token de teste e o **App Secret**. O token de teste expira e pode precisar ser substituído para uma rodada posterior. [Guia da Meta](https://developers.facebook.com/documentation/business-messaging/whatsapp/get-started/) · [Recursos de teste](https://developers.facebook.com/documentation/business-messaging/whatsapp/about-the-platform/#test-resources)
 2. Crie um token aleatório para verificação do webhook, por exemplo com `openssl rand -hex 32`. Configure o ambiente privado do processo. Para desenvolvimento local, mantenha um arquivo `.env.shopping-meta.local` com permissão 600, fora do controle de versão. O processo precisa das seguintes variáveis.
 
 | Variável | Valor |
