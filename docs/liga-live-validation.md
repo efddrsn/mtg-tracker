@@ -6,7 +6,7 @@ Não considerar uma loja integrada até obter preço e quantidade por variante e
 - Coleta direta original: 403 em CardTutor, Mox Vault, Epic One e Bazar de Bagdá. Bolsa do Infinito também retornou bot_blocked no teste de leitura. Ainda não há prova de estoque real no catálogo dessas lojas.
 - Projeto histórico: https://github.com/kammradt/ligamagic-scrapper. O código histórico não garante compatibilidade atual.
 - Cloudflare: https://developers.cloudflare.com/cloudflare-challenges/challenge-types/challenge-pages/detect-response/ (cf-mitigated: challenge). Um 403 sem esse cabeçalho não prova que foi o Cloudflare.
-- Alternativa complementar, não Liga: MoxLand (Shopify) expõe /collections/singles-magic-the-gathering/products.json e /products/{handle}.js. Amostra do endpoint individual confirmou preço em centavos, inventory_quantity e variante, consistente com a página pública. Não está integrada pelo commit atual.
+- Alternativa complementar, não Liga: MoxLand (Shopify) expõe /collections/singles-magic-the-gathering/products.json e /products/{handle}.js. Amostra do endpoint individual confirmou preço em centavos, inventory_quantity e variante, consistente com a página pública. O conector complementar agora está ligado ao CLI e ao agendamento existentes; a sincronização completa ainda precisa rodar no ambiente operacional.
 
 ## Amostra reproduzível
 
@@ -23,3 +23,9 @@ O conector pode enriquecer listagens sem variantes abrindo as páginas individua
 - Verificar diferenças de estrutura de produto, paginação, idioma, condição, edição e foil em pelo menos cinco lojas; conferir preço/quantidade no HTML e na interface.
 - Se uma fonte direta não permitir a coleta, procurar exportação/feed documentado, ou acesso autorizado. Não usar preço agregado como preço de variante.
 - Só depois executar sincronização e consultar uma lista no agente, com timestamp, URL e ofertas reais. As fixtures não são evidência de disponibilidade real.
+
+## Fonte complementar: MoxLand
+
+Catálogo JSON confirmou 536 produtos (página 536 de 1 item presente; 537 vazia; páginas 268 e 269 com limite 2 confirmaram o fim). Exemplos de detalhe e página pública conferidos nesta sessão; preço e quantidade variam. O endpoint de lista não informa quantidade exata; o conector consulta cada produto, preserva ID da variante, e só oferece estoque quantitativo explícito. Idioma/condição não informados não são inventados. Execute `seed`, `sample moxland`, depois `full moxland` com orçamento suficiente. A primeira etapa não publica; a coleta completa passa pela mesma validação atômica e fica disponível para `search_offers` e otimização. Não confundir com cobertura LigaMagic.
+
+Outras vitrines verificadas por leitura de página: Magic Domain, UG CardShop e X1 Arena também retornaram bot_blocked. Neutral Ground e uma URL candidata de Mulligan não resolveram; não contam como bloqueadas. Oito lojas com bloqueio observado no total. Nenhuma delas foi descartada definitivamente.

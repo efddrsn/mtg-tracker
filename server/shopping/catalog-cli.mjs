@@ -4,13 +4,14 @@ import { setTimeout as delay } from 'node:timers/promises';
 import stores from '../../shared/stores.json' with { type: 'json' };
 import { openCatalog } from './catalog.mjs';
 import { LigaStorefrontConnector } from './liga-storefront.mjs';
+import { MoxlandConnector } from './moxland.mjs';
 import { runCatalogCrawl, runDueCatalogCrawls } from './catalog-crawl.mjs';
 import { importScryfallCatalog } from './catalog-scryfall.mjs';
 import { importMerchantOffers, maxOfferExportBytes } from './catalog-export.mjs';
 
 const [command, ...args] = process.argv.slice(2);
 const usage = `node server/shopping/catalog-cli.mjs <comando>
-  seed                                 Cadastra as vitrines do protótipo e o Bazar de Bagdá
+  seed                                 Cadastra as vitrines do protótipo, Bazar de Bagdá e MoxLand
   stores [nome]                         Mostra lojas e atualidade
   register <id> <nome> <origem> [json]  Cadastra loja e política opcional
   import-export <id> <arquivo.csv|tsv> [--dry-run]
@@ -27,7 +28,8 @@ if (!command || ['-h', '--help', 'help'].includes(command)) {
 } else {
   const catalog = openCatalog(join(process.env.SHOPPING_DATA_DIR ?? '.shopping-data', 'catalog.sqlite'));
   const connector = new LigaStorefrontConnector();
-  const connectors = new Map([[connector.platform, connector]]);
+  const moxland = new MoxlandConnector();
+  const connectors = new Map([[connector.platform, connector], [moxland.platform, moxland]]);
   const logger = (event) => console.log(JSON.stringify(event));
   const crawlOptions = { logger, aggregateDailyLimit: Number(process.env.SHOPPING_DAILY_REQUESTS ?? 1000) };
   try {
@@ -37,6 +39,8 @@ if (!command || ['-h', '--help', 'help'].includes(command)) {
         const baseUrl = store.id === 'epicone' ? 'https://www.epicone.com.br/' : store.origin;
         if (!catalog.getStore(store.id)) catalog.upsertStore({ id: store.id, name: store.name, baseUrl });
       }
+      if (!catalog.getStore('moxland')) catalog.upsertStore({ id: 'moxland', name: 'MoxLand', baseUrl: 'https://mox.land/', platform: moxland.platform,
+        crawlPolicy: { pageSize: 10, maxRequests: 800, minUsableRatio: 0.25 } });
       logger(catalog.listStores());
     } else if (command === 'stores') {
       logger(catalog.listStores(args[0]));
@@ -50,7 +54,9 @@ if (!command || ['-h', '--help', 'help'].includes(command)) {
       if (!file.isFile() || file.size > maxOfferExportBytes) throw new Error('Envie um arquivo CSV/TSV de até 32 MiB.');
       logger(importMerchantOffers(catalog, id, await readFile(path), { dryRun: flag === '--dry-run' }));
     } else if (command === 'sample' || command === 'full') {
-      const result = await runCatalogCrawl(catalog, connector, args[0], { ...crawlOptions,
+      const selected = connectors.get(catalog.getStore(args[0])?.platform);
+      if (!selected) throw new Error('Loja ou conector não cadastrado.');
+      const result = await runCatalogCrawl(catalog, selected, args[0], { ...crawlOptions,
         type: command === 'sample' ? 'probe' : 'full', dryRun: command === 'sample' || args.includes('--dry-run') });
       if (result.status !== 'complete') process.exitCode = 2;
     } else if (command === 'resume') {

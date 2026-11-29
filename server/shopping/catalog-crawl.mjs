@@ -131,7 +131,8 @@ export async function runCatalogCrawl(catalog, connector, storeId, {
       if (!Array.isArray(page.listings) || !signals?.valid) {
         throw new Error(signals?.errors?.join(' | ') || 'A página não tem dados reconhecíveis do catálogo.');
       }
-      if (!page.listings.length && !(type === 'selective' && signals.explicitEmpty && signals.terminal)) {
+      if (!page.listings.length && !(type === 'selective' && signals.explicitEmpty && signals.terminal)
+        && !(connector.allowsEmptyTerminalPage && pages > 0 && signals.explicitEmpty && signals.terminal && page.nextCursor == null)) {
         throw new Error('Página vazia inesperada; a geração anterior foi preservada.');
       }
       if (page.reportedTotal != null) {
