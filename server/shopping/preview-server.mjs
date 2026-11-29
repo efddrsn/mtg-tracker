@@ -186,6 +186,7 @@ export function createPreviewRuntime(config, { now = Date.now, logger = () => {}
     res.setHeader('x-content-type-options', 'nosniff');
     res.setHeader('content-security-policy', policy);
     res.setHeader('referrer-policy', 'no-referrer');
+    if (req.method === 'GET' && req.url === '/health') return json(res, 200, { status: 'ok' });
     if (options.key) {
       const credentials = Buffer.from(`preview:${options.key}`).toString('base64');
       if (req.headers.authorization !== `Basic ${credentials}`) {

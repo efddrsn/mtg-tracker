@@ -54,3 +54,7 @@ Use o identificador estável da variante, preço de venda decimal em BRL, quanti
 ## Evidência
 
 O fluxo de navegador foi validado com ofertas demonstrativas. A importação de estoque foi validada com arquivos sintéticos. As quatro vitrines tentadas anteriormente devolveram HTTP 403 e a base validada da Scryfall segue com 543.024 impressões físicas. Ofertas reais e atualização recorrente dependem de uma fonte autorizada com estoque e preços verificáveis.
+
+## Prévia operacional isolada
+
+Use `node server/shopping/live-preview.mjs` (ou `Dockerfile.shopping`) com `SHOPPING_DATA_DIR` persistente, `SHOPPING_PREVIEW_KEY` e origem HTTPS exata. O modo catálogo é obrigatório, sem fallback de fixtures. A opção `SHOPPING_LIVE_REFRESH=1` habilita a consulta seletiva antes da busca/otimização. Sem credencial de modelo a interface usa comandos e as mesmas tools determinísticas. Para iniciar a varredura recorrente, defina `SHOPPING_SYNC_ENABLED=1` e, opcionalmente, `SHOPPING_SYNC_START_DELAY_MS` (padrão zero). A coleta integral só começa após uma amostra válida e respeita o orçamento do catálogo. Não confundir uma prévia operacional com cobertura integral das lojas LigaMagic.
