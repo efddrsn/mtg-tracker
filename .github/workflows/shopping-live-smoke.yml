@@ -1,0 +1,32 @@
+name: Shopping live catalog smoke
+on:
+  push:
+    branches: [codex/mtg-whatsapp-agent]
+    paths:
+      - '.github/workflows/shopping-live-smoke.yml'
+      - 'server/shopping/liga-diagnostic.mjs'
+      - 'server/shopping/moxland.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: shopping-live-catalog-smoke
+  cancel-in-progress: true
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.19.0'
+          cache: npm
+      - run: npm ci
+      - name: Bounded storefront access diagnostics
+        run: node server/shopping/liga-diagnostic.mjs
+      - name: Public MoxLand inventory sample (dry run)
+        run: |
+          export SHOPPING_DATA_DIR="$RUNNER_TEMP/shopping-smoke"
+          node server/shopping/catalog-cli.mjs seed
+          node server/shopping/catalog-cli.mjs sample moxland
