@@ -9,7 +9,7 @@ try {
  const store = catalog.upsertStore({id:'moxland',name:'MoxLand',baseUrl:'https://mox.land/',platform:'moxland-shopify',
   crawlPolicy:{selectiveVerified:true,selectiveBootstrap:true,minIntervalMs:3000,maxRequests:10}});
  const connector = new MoxlandConnector();
- const products = ['consign-to-memory-spg-0162','commanders-plate-tmc-135','vivi-ornitier-fin-0321'];
+ const products = ['names:'+JSON.stringify(['Consign to Memory']), 'commanders-plate-tmc-135','vivi-ornitier-fin-0321'];
  for (const query of products) {
   const run = await runCatalogCrawl(catalog,connector,store.id,{type:'selective',query,dryRun:false,aggregateDailyLimit:20});
   assert.equal(run.status,'complete',JSON.stringify(run.errors));

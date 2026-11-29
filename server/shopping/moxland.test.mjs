@@ -47,3 +47,18 @@ it('selectively refreshes a known public product without catalog pagination', as
  expect(fetcher.mock.calls[0][0].pathname).toBe('/products/test-card-fin-321.js');
  await expect(c.fetchSelectivePage({baseUrl:'https://mox.land'}, '../bad', null)).rejects.toThrow('Invalid');
 });
+
+it('resolves exact names against the public collection index, then loads only matching product details',async()=>{
+ const fetcher=vi.fn(async url=>new Response(JSON.stringify(url.pathname.includes('collections')?{products:[
+  {id:detail.id,handle:detail.handle,vendor:detail.vendor,title:'Carta / Test Card',body_html:detail.description},
+  {id:124,handle:'other-card',vendor:detail.vendor,title:'Other Card',body_html:detail.description.replace('Test Card','Other Card')}
+ ]}:detail)));
+ const c=new MoxlandConnector({fetcher});
+ const store={baseUrl:'https://mox.land'};
+ const result=await c.fetchSelectivePage(store,'names:'+JSON.stringify(['test card']),null);
+ expect(result.listings).toHaveLength(1);
+ expect(fetcher).toHaveBeenCalledTimes(2);
+ const missing=await c.fetchSelectivePage(store,'names:'+JSON.stringify(['no match']),null);
+ expect(missing.completenessSignals.explicitEmpty).toBe(true);
+ expect(fetcher).toHaveBeenCalledTimes(2);
+});

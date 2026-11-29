@@ -10,6 +10,7 @@ import { createFixtureCatalog } from './fixture-catalog.mjs';
 import { createShoppingModel } from './model.mjs';
 import { createPreviewModel } from './preview-model.mjs';
 import { openSessions } from './sessions.mjs';
+import { createLiveOfferRefresh } from './live-offer-refresh.mjs';
 
 const files = {
   '/': ['index.html', 'text/html; charset=utf-8'],
@@ -37,6 +38,7 @@ export function previewConfiguration(env = process.env) {
   const bind = env.SHOPPING_PREVIEW_HOST ?? '127.0.0.1';
   const origin = env.SHOPPING_PREVIEW_ORIGIN ? new URL(env.SHOPPING_PREVIEW_ORIGIN).origin : null;
   const portal = env.SHOPPING_PREVIEW_PORTAL === '1';
+  if (env.SHOPPING_LIVE_REFRESH === '1' && !['localhost','127.0.0.1','::1'].includes(bind) && !env.SHOPPING_PREVIEW_KEY) throw new Error('Defina SHOPPING_PREVIEW_KEY antes de expor consultas externas ao catálogo.');
   const model = env.SHOPPING_MODEL
     ? { apiKey: env.SHOPPING_MODEL_API_KEY, model: env.SHOPPING_MODEL, endpoint: env.SHOPPING_MODEL_ENDPOINT }
     : null;
@@ -45,7 +47,7 @@ export function previewConfiguration(env = process.env) {
     throw new Error('Configuração da conversa temporária inválida.');
   if (model && !['localhost', '127.0.0.1', '::1'].includes(bind) && !env.SHOPPING_PREVIEW_KEY)
     throw new Error('Defina SHOPPING_PREVIEW_KEY ao expor uma prévia com modelo a outras máquinas.');
-  return { mode, port, ttlMs, bind, origin, portal, model, key: env.SHOPPING_PREVIEW_KEY, dataDir: env.SHOPPING_DATA_DIR ?? '.shopping-data' };
+  return { mode, port, ttlMs, bind, origin, portal, model, liveRefresh: env.SHOPPING_LIVE_REFRESH === '1', key: env.SHOPPING_PREVIEW_KEY, dataDir: env.SHOPPING_DATA_DIR ?? '.shopping-data' };
 }
 
 function openOutbox(path, now, ttlMs) {
@@ -156,7 +158,7 @@ export function createPreviewRuntime(config, { now = Date.now, logger = () => {}
   try {
     sessions = openSessions(join(dataDir, `preview-${mode}-sessions.sqlite`), { now, ttlMs });
     outbox = openOutbox(join(dataDir, `preview-${mode}-outbox.sqlite`), now, ttlMs);
-    browser = createShoppingChannels({ catalog, sessions, model: languageModel, now }).register({ id: 'browser', transport: outbox.transport });
+    browser = createShoppingChannels({ catalog, sessions, model: languageModel, now, refreshOffers: mode==='catalog' && options.liveRefresh ? createLiveOfferRefresh({catalog,now}) : undefined }).register({ id: 'browser', transport: outbox.transport });
   } catch (error) {
     sessions?.close();
     outbox?.close();

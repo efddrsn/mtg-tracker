@@ -84,6 +84,7 @@ export function planSummary(plan) {
     `${plan.fulfilledUnits} de ${plan.requestedUnits} unidades · ${brl(plan.totalCents)} sem frete.`,
     missing ? `Faltantes: ${missing}.` : null,
     plan.optimal ? null : 'O cálculo encontrou este plano dentro do limite de execução, sem comprovar o ótimo.',
+    plan.coverage?.some(s=>s.coverage==='not_full') ? 'Cobertura parcial: lojas sem catálogo integral verificado podem ter outras ofertas.' : null,
     'Preço e estoque finais são os do lojista.',
   ].filter(Boolean).join('\n');
 }

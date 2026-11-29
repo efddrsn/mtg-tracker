@@ -49,8 +49,10 @@ function resolveItem(items, value) {
   return { item: matches[0], ambiguous: matches.length > 1 };
 }
 
-function searchText({ offers, total }) {
-  if (!total) return 'Nenhuma oferta encontrada na base para esta busca e seleção de lojas.';
+function searchText({ offers, total, coverage }) {
+  const incomplete=coverage?.some(s=>s.coverage==='not_full');
+  const note=incomplete?' Cobertura parcial: ausência de oferta não significa estoque esgotado.':'';
+  if (!total) return 'Nenhuma oferta encontrada na base para esta busca e seleção de lojas.'+note;
   const available = (offer) => offer.freshness === 'fresh' && offer.availability === 'in_stock';
   const visible = [...offers].sort((first, second) => Number(available(second)) - Number(available(first))
     || (first.priceCents ?? Infinity) - (second.priceCents ?? Infinity)).slice(0, 6);
@@ -63,7 +65,7 @@ function searchText({ offers, total }) {
     return [`${offer.rawName} · ${offer.storeName} · ${price} · ${stock}`, [date, freshness].filter(Boolean).join(' · '), offer.sourceUrl]
       .filter(Boolean).join('\n');
   });
-  return [`Ofertas na base (${visible.length} de ${total})`, ...values].join('\n\n');
+  return [`Ofertas na base (${visible.length} de ${total})${note}`, ...values].join('\n\n');
 }
 
 export function createPreviewModel({ mode = 'fixture' } = {}) {

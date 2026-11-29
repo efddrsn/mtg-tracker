@@ -19,7 +19,7 @@ function conversationKey({ channel, account, recipient }) {
  * The agent handles normalized text or an attachment { name, mimeType, bytes: Uint8Array }.
  * A transport receives the agent message with a route { channel, account, recipient }.
  */
-export function createShoppingChannels({ catalog, sessions, model, now }) {
+export function createShoppingChannels({ catalog, sessions, model, now, refreshOffers }) {
   const registered = new Set();
   return {
     register({ id, transport }) {
@@ -27,7 +27,7 @@ export function createShoppingChannels({ catalog, sessions, model, now }) {
       if (registered.has(channel) || typeof transport?.send !== 'function')
         throw new Error('Canal já registrado ou transporte inválido.');
       const outboundRoute = new AsyncLocalStorage();
-      const agent = createShoppingAgent({ catalog, sessions, model, now, transport: {
+      const agent = createShoppingAgent({ catalog, sessions, model, now, refreshOffers, transport: {
         capabilities: transport.capabilities,
         send: (message) => transport.send({ ...message, route: outboundRoute.getStore() }),
       } });

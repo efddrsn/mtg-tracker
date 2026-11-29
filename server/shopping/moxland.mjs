@@ -64,7 +64,7 @@ export class MoxlandConnector {
   parserVersion = '1';
   supportsBeforeRequest = true;
   allowsEmptyTerminalPage = true;
-  constructor({ fetcher = fetch } = {}) { this.fetcher = fetcher; }
+  constructor({ fetcher = fetch, now = Date.now } = {}) { this.fetcher = fetcher; this.now = now; this.index = null; }
   async json(path, options) {
     const url = new URL(path, origin);
     if (url.origin !== origin) throw new Error('Invalid Shopify source origin');
@@ -116,11 +116,55 @@ export class MoxlandConnector {
       actualPageSize: value.products.length, completenessSignals: { valid: true, terminal, explicitEmpty: !value.products.length, countComparable: false, errors: [] },
       effectiveUrl: origin + route, fetchedAt: new Date().toISOString(), responseStatus: 200, responseBytes: bytes, responseMs: Math.round(performance.now()-start) };
   }
+  async matchingHandles(names, options) {
+    const key = value => String(value ?? '').normalize('NFKD').replace(/\p{M}/gu, '').trim().toLowerCase().replace(/\s+/g, ' ');
+    const wanted = new Set(names.map(key));
+    if (!this.index || this.index.expires <= this.now()) {
+      const index = [], seen = new Set();
+      let complete = false;
+      for (let page = 1; page <= 8; page++) {
+        const { value } = await this.json(collection + '?limit=250&page=' + page, options);
+        if (!Array.isArray(value?.products) || value.products.length > 250) throw new Error('Unexpected collection index response');
+        for (const product of value.products) {
+          if (!id(product.id) || product.vendor !== vendor || !handlePattern.test(product.handle ?? '') || seen.has(product.handle))
+            throw new Error('Unstable or unexpected collection index');
+          seen.add(product.handle);
+          const info = metadata(product.body_html ?? product.description);
+          if (!info.rawName) throw new Error('Unrecognized product in collection index');
+          index.push({handle:product.handle, name:key(info.rawName), aliases:String(product.title ?? '').split(' / ').map(key)});
+        }
+        if (value.products.length < 250) { complete = true; break; }
+      }
+      if (!complete) throw new Error('Collection index exceeds the bounded lookup scope');
+      this.index = {entries:index, expires:this.now()+10*60_000};
+    }
+    return this.index.entries.filter(p=>wanted.has(p.name) || p.aliases.some(a=>wanted.has(a))).map(p=>p.handle);
+  }
+
   // A known public product handle provides an explicitly scoped observation;
   // never mark the remainder of the store missing after this operation.
   async fetchSelectivePage(store, handle, cursor, options = {}) {
-    if (new URL(store.baseUrl).origin !== origin || !handlePattern.test(handle) || cursor != null)
-      throw new Error('Invalid MoxLand product handle');
+    if (new URL(store.baseUrl).origin !== origin || cursor != null)
+      throw new Error('Invalid MoxLand product scope');
+    if (handle.startsWith('names:')) {
+      const names = JSON.parse(handle.slice(6));
+      if (!Array.isArray(names) || !names.length || names.length > 20 || names.some(n=>typeof n !== 'string' || !n.trim() || n.length > 180))
+        throw Object.assign(new Error('Invalid MoxLand card names'), {status:422});
+      const start = performance.now();
+      const handles = await this.matchingHandles(names,options);
+      if (handles.length > 24) throw Object.assign(new Error('Too many matching variants for a live query; use full catalog'),{status:422});
+      const listings = [];
+      let responseBytes = 0;
+      for (const matched of handles) {
+        const detail = await this.fetchSelectivePage(store,matched,null,options);
+        listings.push(...detail.listings);
+        responseBytes += detail.responseBytes;
+      }
+      return {listings,nextCursor:null,reportedTotal:listings.length,actualPageSize:listings.length,
+        completenessSignals:{valid:true,terminal:true,explicitEmpty:!listings.length,countComparable:true,errors:[]},
+        effectiveUrl:origin+collection,fetchedAt:new Date().toISOString(),responseStatus:200,responseBytes,responseMs:Math.round(performance.now()-start)};
+    }
+    if (!handlePattern.test(handle)) throw new Error('Invalid MoxLand product handle');
     const start = performance.now();
     const path = '/products/' + handle + '.js';
     const { value, size } = await this.json(path, options);
