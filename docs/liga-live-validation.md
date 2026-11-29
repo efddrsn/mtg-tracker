@@ -1,0 +1,25 @@
+# Validação de estoque real — vitrines LigaMagic
+
+Não considerar uma loja integrada até obter preço e quantidade por variante em uma resposta pública atual, comparar com a página e verificar que o catálogo/otimizador usam a oferta. O agregado da grade não é oferta comprável.
+
+## Evidências disponíveis
+- Coleta direta original: 403 em CardTutor, Mox Vault, Epic One e Bazar de Bagdá. Bolsa do Infinito também retornou bot_blocked no teste de leitura. Ainda não há prova de estoque real no catálogo dessas lojas.
+- Projeto histórico: https://github.com/kammradt/ligamagic-scrapper. O código histórico não garante compatibilidade atual.
+- Cloudflare: https://developers.cloudflare.com/cloudflare-challenges/challenge-types/challenge-pages/detect-response/ (cf-mitigated: challenge). Um 403 sem esse cabeçalho não prova que foi o Cloudflare.
+- Alternativa complementar, não Liga: MoxLand (Shopify) expõe /collections/singles-magic-the-gathering/products.json e /products/{handle}.js. Amostra do endpoint individual confirmou preço em centavos, inventory_quantity e variante, consistente com a página pública. Não está integrada pelo commit atual.
+
+## Amostra reproduzível
+
+    npm ci
+    node server/shopping/liga-diagnostic.mjs
+
+O comando faz uma única amostra pequena por loja, segue apenas links do próprio lojista, espera entre requisições, para em desafio/bloqueio e registra os cabeçalhos de diagnóstico quando presentes. Não publica dados. Para uma loja, passe seu ID. A saída de sucesso exige uma variante com preço e quantidade explícitos; não significa validação de toda a loja.
+
+O conector pode enriquecer listagens sem variantes abrindo as páginas individuais quando configurado com hydrateVariants: true (política da loja ou opção do construtor). O padrão continua conservador. Todos os pedidos são contabilizados pelo orçamento existente. Não habilitar em massa até validar acesso, precisão e custo; 35 mil produtos exigiriam aproximadamente 35 mil páginas de detalhe por varredura. Investigar catálogo com variantes, feed público ou atualização seletiva antes de escolher a frequência.
+
+## Matriz a concluir
+- HTTP direto: executar diagnóstico em ambiente operacional, registrar códigos e cf-ray/cf-mitigated; se bloqueado, parar.
+- Browser convencional: validar uma amostra em sessão legítima, sem exportar cookies/credenciais, com autorização e respeito às restrições do lojista.
+- Verificar diferenças de estrutura de produto, paginação, idioma, condição, edição e foil em pelo menos cinco lojas; conferir preço/quantidade no HTML e na interface.
+- Se uma fonte direta não permitir a coleta, procurar exportação/feed documentado, ou acesso autorizado. Não usar preço agregado como preço de variante.
+- Só depois executar sincronização e consultar uma lista no agente, com timestamp, URL e ofertas reais. As fixtures não são evidência de disponibilidade real.

@@ -217,6 +217,16 @@ function pagination($, url, itemCount) {
   };
 }
 
+// Item pages expose actual variant rows, unlike many catalog grids.
+export function parseLigaStorefrontItem(body, raw, url) {
+  const base = new URL(url);
+  const expected = offerUrl(raw?.sourceUrl, base);
+  if (!expected) throw new Error('Invalid item source');
+  const $ = loadBuffer(Buffer.isBuffer(body) ? body : Buffer.from(body), { encoding: { defaultEncoding: 'utf-8' } });
+  const rows = $(VARIANT_SELECTOR).filter((_, row) => !$(row).parents(VARIANT_SELECTOR).length);
+  return rows.toArray().map((row) => readVariant($, row, { sourceUrl: expected }));
+}
+
 export function parseLigaStorefrontPage(body, url) {
   const base = new URL(url);
   const $ = loadBuffer(Buffer.isBuffer(body) ? body : Buffer.from(body), { encoding: { defaultEncoding: 'utf-8' } });
@@ -265,12 +275,13 @@ async function readBody(response) {
 
 export class LigaStorefrontConnector {
   platform = PLATFORM;
-  parserVersion = '1';
+  parserVersion = '2';
   supportsBeforeRequest = true;
 
-  constructor({ fetcher = fetch, timeoutMs = 15_000 } = {}) {
+  constructor({ fetcher = fetch, timeoutMs = 15_000, hydrateVariants = false } = {}) {
     this.fetcher = fetcher;
     this.timeoutMs = timeoutMs;
+    this.hydrateVariants = hydrateVariants;
   }
 
   async probe(store, options) {
@@ -295,6 +306,37 @@ export class LigaStorefrontConnector {
     const base = initialUrl(store);
     let url = cursor == null || cursor === 1 ? base : catalogUrl(cursor, base);
     if (!url) throw accessError('Invalid storefront catalog cursor');
+    const options = { signal, beforeRequest, timeoutMs };
+    const page = await this.fetchHtml(url, (value, current) => {
+      const target = catalogUrl(value, current);
+      return target?.searchParams.get('page') === current.searchParams.get('page') ? target : null;
+    }, options);
+    const parsed = parseLigaStorefrontPage(page.body, page.url);
+    let responseBytes = page.body.length;
+    let responseMs = page.responseMs;
+    if ((this.hydrateVariants || store.crawlPolicy?.hydrateVariants === true) && parsed.completenessSignals.valid) {
+      for (const raw of parsed.listings) {
+        if (raw.variants.length) continue;
+        const expected = offerUrl(raw.sourceUrl, new URL(store.baseUrl));
+        if (!expected) continue;
+        const item = await this.fetchHtml(expected, (value, current) => {
+          const target = offerUrl(value, current);
+          // A redirect must keep the same observed product identifier.
+          const key = expected.searchParams.has('refid') ? 'refid' : 'card';
+          return target && expected.searchParams.get(key) && target.searchParams.get(key) === expected.searchParams.get(key)
+            ? target : null;
+        }, options);
+        responseBytes += item.body.length;
+        responseMs += item.responseMs;
+        raw.variants = parseLigaStorefrontItem(item.body, raw, item.url);
+      }
+    }
+    return { ...parsed, effectiveUrl: page.url.href, fetchedAt: new Date().toISOString(),
+      responseStatus: page.status, responseBytes, responseMs };
+  }
+
+  async fetchHtml(initial, redirectTarget, { signal, beforeRequest, timeoutMs = this.timeoutMs } = {}) {
+    let url = initial;
     for (let redirects = 0; redirects <= 3; redirects++) {
       await beforeRequest?.(url);
       const timeout = AbortSignal.timeout(timeoutMs);
@@ -305,9 +347,9 @@ export class LigaStorefrontConnector {
         headers: { Accept: 'text/html,application/xhtml+xml', 'User-Agent': 'MTG-Tracker Catalog/0.1' },
       });
       if (REDIRECTS.has(response.status)) {
-        const target = catalogUrl(response.headers.get('location'), url);
+        const target = redirectTarget(response.headers.get('location'), url);
         await response.body?.cancel();
-        if (!target || target.searchParams.get('page') !== url.searchParams.get('page')) {
+        if (!target) {
           throw accessError('Storefront redirected outside the requested catalog page', { status: response.status });
         }
         url = target;
@@ -316,19 +358,18 @@ export class LigaStorefrontConnector {
       const challenged = response.headers.get('cf-mitigated') === 'challenge';
       if (!response.ok || challenged) {
         await response.body?.cancel();
-        throw accessError(`Storefront HTTP ${response.status}`, {
+        throw Object.assign(accessError(`Storefront HTTP ${response.status}`, {
           status: response.status, blocked: challenged || BLOCKED.has(response.status),
           retryAfter: retryAfterMs(response.headers.get('retry-after')),
-        });
+        }), { diagnostic: { server: response.headers.get('server'), cfRay: response.headers.get('cf-ray'),
+          cfMitigated: response.headers.get('cf-mitigated'), contentType: response.headers.get('content-type') } });
       }
       const body = await readBody(response);
       const challengeBody = /(?:<title[^>]*>\s*(?:just a moment|attention required|access denied)|id=["'](?:challenge-running|cf-challenge-running|challenge-form)["']|\/cdn-cgi\/challenge-platform\/)/i;
-      if (challengeBody.test(body.toString('utf8'))) throw accessError('Storefront challenge', { status: response.status, blocked: true });
-      return {
-        ...parseLigaStorefrontPage(body, url), effectiveUrl: url.href,
-        fetchedAt: new Date().toISOString(), responseStatus: response.status,
-        responseBytes: body.length, responseMs: Math.round(performance.now() - started),
-      };
+      if (challengeBody.test(body.toString('utf8'))) throw Object.assign(accessError('Storefront challenge', { status: response.status, blocked: true }), {
+        diagnostic: { server: response.headers.get('server'), cfRay: response.headers.get('cf-ray'), cfMitigated: response.headers.get('cf-mitigated') },
+      });
+      return { body, url, status: response.status, responseMs: Math.round(performance.now() - started) };
     }
     throw accessError('Storefront redirect limit');
   }
