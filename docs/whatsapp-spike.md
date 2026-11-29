@@ -1,6 +1,6 @@
 # Spike de transporte WhatsApp
 
-**Atualização de 29/11/2026.** A POC com a Cloud API foi encerrada antes de um teste real. O próximo candidato proposto é **WuzAPI 1.1.1**, com pareamento por QR e carrossel de 2 a 10 cartas, cada uma com imagem e link. A aprovação da mudança e a renderização em clientes reais estão pendentes. [API do WuzAPI](https://github.com/asternic/wuzapi/blob/v1.1.1/API.md#send-carousel-message)
+**Atualização de 29/11/2026.** A POC com a Cloud API foi encerrada antes de um teste real. O próximo candidato proposto é **WuzAPI 1.1.1**, com pareamento por QR e carrossel de 2 a 10 cartas, cada uma com imagem e link. A conexão com o WhatsApp fica para depois da validação do agente na [superfície temporária](shopping-preview.md). A escolha e o teste do próximo adaptador ficam para essa etapa. [API do WuzAPI](https://github.com/asternic/wuzapi/blob/v1.1.1/API.md#send-carousel-message)
 
 A comparação abaixo registra a pesquisa de 28/11/2026.
 

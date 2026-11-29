@@ -132,7 +132,7 @@ export function createShoppingAgent({ catalog, sessions, model, transport, now =
     if (cached) return cached;
     let receipt;
     try {
-      receipt = await transport.send({ conversation: input.conversation, idempotencyKey: key, ...message });
+      receipt = await transport.send({ conversation: input.conversation, messageId: input.messageId, idempotencyKey: key, ...message });
       if (!receipt || !['accepted', 'delivered', 'simulated', 'failed', 'unknown'].includes(receipt.status))
         receipt = { status: 'unknown' };
     } catch {

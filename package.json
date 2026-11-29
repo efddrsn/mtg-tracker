@@ -13,7 +13,8 @@
     "test": "vitest run",
     "test:recommendations:live": "node scripts/evaluate-recommendations.mjs",
     "preview": "vite preview",
-    "start": "node server.mjs"
+    "start": "node server.mjs",
+    "shopping:preview": "node server/shopping/preview-server.mjs"
   },
   "dependencies": {
     "cheerio": "1.2.0",

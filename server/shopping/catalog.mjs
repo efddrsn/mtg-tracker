@@ -30,7 +30,8 @@ export function formatStore(row) {
   return { id: row.id, name: row.name, baseUrl: row.base_url, platform: row.platform,
     enabled: Boolean(row.enabled), crawlPolicy: JSON.parse(row.policy), accessStatus: row.access_status,
     lastSuccessAt: row.last_success_at, nextCrawlAt: row.next_crawl_at,
-    pauseUntil: row.pause_until, lastProbeRun: row.last_probe_run, lastCompleteRun: row.last_complete_run };
+    pauseUntil: row.pause_until, lastProbeRun: row.last_probe_run, lastCompleteRun: row.last_complete_run,
+    lastOfferImportAt: row.last_offer_import_at };
 }
 
 function formatOffer(row, currentTime) {
@@ -43,7 +44,7 @@ function formatOffer(row, currentTime) {
     language: row.language, rawCondition: row.raw_condition, condition: row.condition, finish: row.finish,
     priceCents: row.price_cents, currency: row.currency, quantity: row.quantity, availability: row.availability,
     sourceUrl: row.source_url, scryfallId: row.scryfall_id, oracleId: row.oracle_id,
-    imageUrl: row.image_url, matchStatus: row.match_status, lastVerifiedAt: row.last_verified_at,
+    imageUrl: row.image_url, matchStatus: row.match_status, lastVerifiedAt: row.last_verified_at, source: row.source,
     freshness: row.missing_count === 1 ? 'suspect_missing' : stale ? 'stale' : 'fresh' };
 }
 
@@ -229,6 +230,7 @@ export function openCatalog(databasePath, { now = () => new Date() } = {}) {
       FROM catalog_offers offer JOIN catalog_stores store ON store.id = offer.store_id
       LEFT JOIN catalog_cards card ON card.scryfall_id = offer.scryfall_id
       WHERE store.enabled = 1 AND (json_type(?) = 'null' OR store.id IN (SELECT value FROM json_each(?)))
+      AND (store.last_complete_run IS NULL OR offer.source = 'http')
       AND ((? IS NOT NULL AND offer.scryfall_id = ?)
         OR (? IS NULL AND ((? IS NOT NULL AND offer.oracle_id = ?) OR
           (offer.name_key = ? AND (? IS NULL OR offer.oracle_id IS NULL)))))

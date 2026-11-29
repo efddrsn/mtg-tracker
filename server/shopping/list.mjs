@@ -1,7 +1,13 @@
 import { randomUUID } from 'node:crypto';
 
 const filterNames = ['setCode', 'collectorNumber', 'language', 'condition', 'finish'];
-const sections = /^(?:commander|comandante|command zone|deck|main|mainboard|maindeck|companheiro|companion|sideboard|side|maybe|maybeboard|considering):?$/i;
+const headings = new Set([
+  'commander', 'commanders', 'comandante', 'comandantes', 'command zone', 'companheiro', 'companion',
+  'deck', 'decklist', 'main', 'mainboard', 'main deck', 'maindeck', 'principal', 'deck principal',
+  'sideboard', 'side', 'maybe', 'maybeboard', 'maybe board', 'considering', 'cartas para substituir',
+  'creatures', 'criaturas', 'lands', 'terrenos', 'artifacts', 'artefatos', 'enchantments', 'encantamentos',
+  'planeswalkers', 'instants', 'instantaneas', 'sorceries', 'feiticos', 'spells', 'magicas', 'battles', 'batalhas',
+]);
 
 export function string(value, max = 180) {
   if (typeof value !== 'string' || !value.trim() || value.length > max)
@@ -62,19 +68,24 @@ function merge(items, added) {
 
 export function importList(state, catalog, { text, mode, expected_revision }, now) {
   if (!['merge', 'replace'].includes(mode)) throw new Error('Escolha merge ou replace.');
-  const rows = string(text, 65_536).replace(/^\uFEFF/, '').split(/\r?\n/);
+  string(text, 65_536);
+  const rows = text.replace(/^\uFEFF/, '').split(/\r\n|\n|\r/);
   if (rows.length > 1000) throw new Error('Use até 1.000 linhas.');
   const added = [];
   const invalidLines = [];
   for (const [index, source] of rows.entries()) {
     const line = source.trim();
-    if (!line || /^(?:\/\/|#)/.test(line) || sections.test(line)) continue;
-    const match = /^(?:(\d+)\s*x?\s+)?(.+)$/i.exec(line.replace(/^sb:\s*/i, ''));
+    if (!line || /^(?:\/\/|#)/.test(line)) continue;
+    const heading = line.replace(/:\s*$/, '').replace(/\s*\(\d+\)$/, '')
+      .normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+    if (headings.has(heading)) continue;
+    const match = /^(?:(\d+)\s*x?\s+)?(.+)$/i.exec(line.replace(/^(?:sb:\s*|c\s+)/i, ''));
     try {
       if (!match) throw new Error('Linha inválida.');
       const foil = /\s+\*F\*$/i.test(match[2]);
       const card = match[2].replace(/\s+\*F\*$/i, '');
-      const printing = /\s+\(([\w-]+)\)\s*([\w-]+)?$/.exec(card);
+      const printing = /\s+\(([\w-]+)\)\s*([\w-]+)?$/.exec(card)
+        ?? /\s+\[([a-z0-9]{2,12})\](?:\s+([\w-]+))?$/i.exec(card);
       const name = printing ? card.slice(0, printing.index) : card;
       const requestedFilters = {};
       if (printing) requestedFilters.setCode = printing[1].toLowerCase();

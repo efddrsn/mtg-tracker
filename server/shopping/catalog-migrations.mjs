@@ -77,4 +77,9 @@ export const catalogMigrations = [
     PRIMARY KEY (offer_id, run_id)
   ) STRICT;
   `,
+  `
+  ALTER TABLE catalog_crawl_runs ADD COLUMN source TEXT NOT NULL DEFAULT 'http' CHECK (source IN ('http', 'merchant_export'));
+  ALTER TABLE catalog_offers ADD COLUMN source TEXT NOT NULL DEFAULT 'http' CHECK (source IN ('http', 'merchant_export'));
+  ALTER TABLE catalog_stores ADD COLUMN last_offer_import_at TEXT;
+  `,
 ];

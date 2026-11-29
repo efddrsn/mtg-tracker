@@ -4,7 +4,7 @@ const leaseMs = 5 * 60_000;
 const addMilliseconds = (time, millis) => new Date(Date.parse(time) + millis).toISOString();
 
 function formatRun(row) {
-  return { id: row.id, storeId: row.store_id, type: row.type, status: row.status, dryRun: Boolean(row.dry_run),
+  return { id: row.id, storeId: row.store_id, type: row.type, source: row.source, status: row.status, dryRun: Boolean(row.dry_run),
     parserVersion: row.parser_version, startedAt: row.started_at, finishedAt: row.finished_at,
     pages: row.pages, rawCount: row.raw_count, uniqueCount: row.unique_count, reportedTotal: row.reported_total,
     requests: row.requests, bytes: row.bytes, checkpoint: JSON.parse(row.checkpoint), errors: JSON.parse(row.errors),
@@ -27,16 +27,20 @@ export function catalogRuns({ db, transaction, timestamp, getStore, matchOffer, 
     return run;
   }
 
-  function beginCrawl(storeId, type, dryRun, parserVersion) {
+  function begin(storeId, type, dryRun, parserVersion, source) {
     return transaction(() => {
       const time = timestamp();
       const store = getStore(storeId);
       if (!store?.enabled) throw new Error('Loja indisponível ou desabilitada para coleta.');
-      if (store.accessStatus === 'blocked') throw new Error('A coleta está bloqueada. Uma retomada manual precisa confirmar o acesso.');
-      if (store.pauseUntil && store.pauseUntil > time) throw new Error(`Coleta pausada até ${store.pauseUntil}.`);
-      if (type === 'full' && !store.lastProbeRun) throw new Error('Execute primeiro uma amostra de paginação e qualidade bem-sucedida.');
-      if (type === 'selective' && (!store.lastCompleteRun || store.crawlPolicy.selectiveVerified !== true)) {
-        throw new Error('A coleta seletiva requer uma coleta completa e validação da busca da loja.');
+      if (source === 'merchant_export') {
+        if (store.lastCompleteRun) throw new Error('A loja já tem uma coleta completa ativa. Combine a identidade dos SKUs antes de importar outra fonte.');
+      } else {
+        if (store.accessStatus === 'blocked') throw new Error('A coleta está bloqueada. Uma retomada manual precisa confirmar o acesso.');
+        if (store.pauseUntil && store.pauseUntil > time) throw new Error(`Coleta pausada até ${store.pauseUntil}.`);
+        if (type === 'full' && !store.lastProbeRun) throw new Error('Execute primeiro uma amostra de paginação e qualidade bem-sucedida.');
+        if (type === 'selective' && (!store.lastCompleteRun || store.crawlPolicy.selectiveVerified !== true)) {
+          throw new Error('A coleta seletiva requer uma coleta completa e validação da busca da loja.');
+        }
       }
       db.prepare(`UPDATE catalog_crawl_runs SET status='partial', finished_at=?, lease_until=NULL,
         errors='["Execução expirada. A próxima tentativa começará em uma geração separada."]'
@@ -44,11 +48,15 @@ export function catalogRuns({ db, transaction, timestamp, getStore, matchOffer, 
       const active = db.prepare("SELECT id FROM catalog_crawl_runs WHERE store_id=? AND status='running'").get(storeId);
       if (active) throw new Error('Já existe uma coleta ativa para a loja.');
       const id = randomUUID();
-      db.prepare(`INSERT INTO catalog_crawl_runs (id,store_id,type,status,dry_run,parser_version,started_at,lease_until)
-        VALUES (?,?,?,'running',?,?,?,?)`).run(id, storeId, type, dryRun ? 1 : 0, parserVersion, time, addMilliseconds(time, leaseMs));
+      db.prepare(`INSERT INTO catalog_crawl_runs (id,store_id,type,status,dry_run,parser_version,started_at,lease_until,source)
+        VALUES (?,?,?,'running',?,?,?,?,?)`).run(id, storeId, type, dryRun ? 1 : 0, parserVersion, time,
+        addMilliseconds(time, leaseMs), source);
       return getCrawlRun(id);
     });
   }
+
+  const beginCrawl = (storeId, type, dryRun, parserVersion) => begin(storeId, type, dryRun, parserVersion, 'http');
+  const beginOfferExport = (storeId, dryRun) => begin(storeId, 'selective', dryRun, 'merchant-export-1', 'merchant_export');
 
   function reserveCrawlRequest(id, host, intervalMs, perRunLimit, aggregateLimit) {
     return transaction(() => {
@@ -86,7 +94,7 @@ export function catalogRuns({ db, transaction, timestamp, getStore, matchOffer, 
         const hash = createHash('sha256').update(JSON.stringify(offer)).digest('hex');
         const prior = lookup.get(id, offer.sourceOfferKey);
         if (!prior) {
-          insert.run(id, offer.sourceOfferKey, hash, JSON.stringify({ ...offer, observedAt }));
+          insert.run(id, offer.sourceOfferKey, hash, JSON.stringify({ ...offer, observedAt: offer.observedAt ?? observedAt }));
         } else if (prior.raw_hash === hash) {
           duplicates += 1;
         } else {
@@ -101,14 +109,25 @@ export function catalogRuns({ db, transaction, timestamp, getStore, matchOffer, 
     });
   }
 
+  function compareExport(existing, offer) {
+    if (offer.observedAt < existing.last_verified_at) return 'older';
+    if (offer.observedAt > existing.last_verified_at) return 'newer';
+    const same = existing.raw_name === offer.rawName && existing.set_code === catalogKey(offer.setCode)
+      && existing.collector_number === catalogKey(offer.collectorNumber) && existing.language === catalogKey(offer.language)
+      && existing.condition === catalogKey(offer.condition) && existing.finish === catalogKey(offer.finish)
+      && existing.price_cents === offer.priceCents && existing.quantity === offer.quantity && existing.source_url === offer.sourceUrl;
+    if (!same) throw new Error(`O SKU ${offer.sourceCardId} já tem outros valores no mesmo horário de verificação.`);
+    return 'unchanged';
+  }
+
   function publishOffers(run, time) {
     const offers = db.prepare(`SELECT payload FROM catalog_crawl_staging WHERE run_id=? ORDER BY source_offer_key`).all(run.id);
     const lookup = db.prepare('SELECT * FROM catalog_offers WHERE store_id=? AND source_offer_key=?');
     const upsert = db.prepare(`INSERT INTO catalog_offers
       (id,store_id,source_offer_key,source_card_id,name_key,raw_name,raw_set,set_code,collector_number,
        raw_language,language,raw_condition,condition,finish,price_cents,currency,quantity,availability,
-       source_url,scryfall_id,oracle_id,match_status,first_seen_at,last_seen_at,last_verified_at)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(store_id,source_offer_key) DO UPDATE SET
+       source_url,scryfall_id,oracle_id,match_status,first_seen_at,last_seen_at,last_verified_at,source)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(store_id,source_offer_key) DO UPDATE SET
        source_card_id=excluded.source_card_id,name_key=excluded.name_key,raw_name=excluded.raw_name,raw_set=excluded.raw_set,
        set_code=excluded.set_code,collector_number=excluded.collector_number,raw_language=excluded.raw_language,
        language=excluded.language,raw_condition=excluded.raw_condition,condition=excluded.condition,finish=excluded.finish,
@@ -119,17 +138,27 @@ export function catalogRuns({ db, transaction, timestamp, getStore, matchOffer, 
       (offer_id,run_id,observed_at,price_cents,quantity,availability) VALUES (?,?,?,?,?,?)`);
     let observations = 0;
     let matched = 0;
+    let written = 0;
+    let unchanged = 0;
+    let older = 0;
     for (const { payload } of offers) {
       const offer = JSON.parse(payload);
       const existing = lookup.get(run.store_id, offer.sourceOfferKey);
+      if (existing && run.source === 'merchant_export') {
+        const order = compareExport(existing, offer);
+        if (order === 'older') { older += 1; continue; }
+        if (order === 'unchanged') { unchanged += 1; continue; }
+      }
       const offerId = existing?.id ?? randomUUID();
       const match = matchOffer(offer);
       if (match.status === 'matched') matched += 1;
+      written += 1;
+      if (run.dry_run) continue;
       upsert.run(offerId, run.store_id, offer.sourceOfferKey, offer.sourceCardId, catalogKey(offer.rawName),
         offer.rawName, offer.rawSet, catalogKey(offer.setCode), catalogKey(offer.collectorNumber), offer.rawLanguage,
         catalogKey(offer.language), offer.rawCondition, catalogKey(offer.condition), catalogKey(offer.finish), offer.priceCents,
         'BRL', offer.quantity, offer.availability, offer.sourceUrl, match.scryfallId, match.oracleId, match.status,
-        offer.observedAt, offer.observedAt, offer.observedAt);
+        offer.observedAt, offer.observedAt, offer.observedAt, run.source);
       if (!existing || existing.price_cents !== offer.priceCents || existing.quantity !== offer.quantity || existing.availability !== offer.availability) {
         observations += observe.run(offerId, run.id, offer.observedAt, offer.priceCents, offer.quantity, offer.availability).changes;
       }
@@ -140,7 +169,7 @@ export function catalogRuns({ db, transaction, timestamp, getStore, matchOffer, 
       const incrementMissing = db.prepare('UPDATE catalog_offers SET missing_count=missing_count+1 WHERE id=?');
       const confirmMissing = db.prepare("UPDATE catalog_offers SET missing_count=2, availability='out_of_stock', quantity=0, last_verified_at=? WHERE id=?");
       const missing = db.prepare(`SELECT id, price_cents, missing_count, availability, quantity FROM catalog_offers
-        WHERE store_id=? AND missing_count < 2 AND NOT EXISTS (SELECT 1 FROM catalog_crawl_staging s
+        WHERE store_id=? AND source='http' AND missing_count < 2 AND NOT EXISTS (SELECT 1 FROM catalog_crawl_staging s
           WHERE s.run_id=? AND s.source_offer_key=catalog_offers.source_offer_key)`).all(run.store_id, run.id);
       for (const offer of missing) {
         if (offer.missing_count === 0) {
@@ -155,7 +184,8 @@ export function catalogRuns({ db, transaction, timestamp, getStore, matchOffer, 
         }
       }
     }
-    return { observations, matched, suspectMissing, confirmedMissing };
+    const writes = run.dry_run ? { written: 0, wouldWrite: written } : { written };
+    return { observations, matched, suspectMissing, confirmedMissing, ...writes, unchanged, older };
   }
 
   function finishCrawl(id, { status, errors, metrics, pauseUntil = null }) {
@@ -186,7 +216,7 @@ export function catalogRuns({ db, transaction, timestamp, getStore, matchOffer, 
         }
       }
       if (status === 'complete' && run.type === 'probe') lastProbe = id;
-      if (status === 'complete' && run.type !== 'probe' && !run.dry_run) {
+      if (status === 'complete' && run.type !== 'probe' && (!run.dry_run || run.source === 'merchant_export')) {
         metrics = { ...metrics, ...publishOffers(run, time) };
         if (run.type === 'full') {
           lastComplete = id;
@@ -196,9 +226,13 @@ export function catalogRuns({ db, transaction, timestamp, getStore, matchOffer, 
       const nextCrawlAt = run.type === 'full' || status === 'blocked' || status === 'paused'
         ? reschedule : store.nextCrawlAt;
       const accessStatus = status === 'complete' && run.type === 'probe' ? 'sample_verified' : status;
-      db.prepare(`UPDATE catalog_stores SET access_status=?, last_success_at=?, next_crawl_at=?, pause_until=?,
-        last_probe_run=?, last_complete_run=? WHERE id=?`).run(accessStatus, lastSuccess, nextCrawlAt, pauseUntil,
-        lastProbe, lastComplete, run.store_id);
+      if (run.source === 'http') {
+        db.prepare(`UPDATE catalog_stores SET access_status=?, last_success_at=?, next_crawl_at=?, pause_until=?,
+          last_probe_run=?, last_complete_run=? WHERE id=?`).run(accessStatus, lastSuccess, nextCrawlAt, pauseUntil,
+          lastProbe, lastComplete, run.store_id);
+      } else if (status === 'complete' && !run.dry_run && metrics.written) {
+        db.prepare('UPDATE catalog_stores SET last_offer_import_at=? WHERE id=?').run(time, run.store_id);
+      }
       db.prepare(`UPDATE catalog_crawl_runs SET status=?,finished_at=?,lease_until=NULL,errors=?,metrics=? WHERE id=?`)
         .run(status, time, JSON.stringify(errors), JSON.stringify(metrics), id);
       const retentionCutoff = addMilliseconds(time, -14 * 24 * 3_600_000);
@@ -227,6 +261,6 @@ export function catalogRuns({ db, transaction, timestamp, getStore, matchOffer, 
   const getOfferHistory = (id) => db.prepare(`SELECT run_id AS runId, observed_at AS observedAt, price_cents AS priceCents,
     quantity, availability FROM catalog_offer_observations WHERE offer_id=? ORDER BY observed_at, rowid`).all(id);
 
-  return { beginCrawl, reserveCrawlRequest, stageCrawlPage, finishCrawl, getCrawlRun, runHistory,
+  return { beginCrawl, beginOfferExport, reserveCrawlRequest, stageCrawlPage, finishCrawl, getCrawlRun, runHistory,
     listDueStores, getOfferHistory, resumeStore };
 }

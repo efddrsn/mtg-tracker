@@ -1,3 +1,4 @@
+import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import stores from '../../shared/stores.json' with { type: 'json' };
@@ -5,12 +6,15 @@ import { openCatalog } from './catalog.mjs';
 import { LigaStorefrontConnector } from './liga-storefront.mjs';
 import { runCatalogCrawl, runDueCatalogCrawls } from './catalog-crawl.mjs';
 import { importScryfallCatalog } from './catalog-scryfall.mjs';
+import { importMerchantOffers, maxOfferExportBytes } from './catalog-export.mjs';
 
 const [command, ...args] = process.argv.slice(2);
 const usage = `node server/shopping/catalog-cli.mjs <comando>
   seed                                 Cadastra as vitrines do protótipo e o Bazar de Bagdá
   stores [nome]                         Mostra lojas e atualidade
   register <id> <nome> <origem> [json]  Cadastra loja e política opcional
+  import-export <id> <arquivo.csv|tsv> [--dry-run]
+                                       Valida ou publica ofertas de exportação autorizada
   sample <id>                          Testa até três páginas sem publicar
   full <id> [--dry-run]                 Coleta após amostra validada
   resume <id>                          Libera nova amostra após verificação manual de acesso
@@ -39,6 +43,12 @@ if (!command || ['-h', '--help', 'help'].includes(command)) {
     } else if (command === 'register') {
       const [id, name, baseUrl, policy] = args;
       logger(catalog.upsertStore({ id, name, baseUrl, crawlPolicy: policy ? JSON.parse(policy) : {} }));
+    } else if (command === 'import-export') {
+      const [id, path, flag] = args;
+      if (!id || !path || (flag && flag !== '--dry-run') || args.length > 3) throw new Error(usage);
+      const file = await stat(path);
+      if (!file.isFile() || file.size > maxOfferExportBytes) throw new Error('Envie um arquivo CSV/TSV de até 32 MiB.');
+      logger(importMerchantOffers(catalog, id, await readFile(path), { dryRun: flag === '--dry-run' }));
     } else if (command === 'sample' || command === 'full') {
       const result = await runCatalogCrawl(catalog, connector, args[0], { ...crawlOptions,
         type: command === 'sample' ? 'probe' : 'full', dryRun: command === 'sample' || args.includes('--dry-run') });
