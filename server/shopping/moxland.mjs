@@ -116,5 +116,21 @@ export class MoxlandConnector {
       actualPageSize: value.products.length, completenessSignals: { valid: true, terminal, explicitEmpty: !value.products.length, countComparable: false, errors: [] },
       effectiveUrl: origin + route, fetchedAt: new Date().toISOString(), responseStatus: 200, responseBytes: bytes, responseMs: Math.round(performance.now()-start) };
   }
+  // A known public product handle provides an explicitly scoped observation;
+  // never mark the remainder of the store missing after this operation.
+  async fetchSelectivePage(store, handle, cursor, options = {}) {
+    if (new URL(store.baseUrl).origin !== origin || !handlePattern.test(handle) || cursor != null)
+      throw new Error('Invalid MoxLand product handle');
+    const start = performance.now();
+    const path = '/products/' + handle + '.js';
+    const { value, size } = await this.json(path, options);
+    if (value?.handle !== handle || value.vendor !== vendor) throw new Error('Product identity mismatch');
+    const offers = normalizeMoxlandProduct(value);
+    if (!offers.length) throw new Error('Could not confirm Magic printing metadata for ' + handle);
+    return { listings: [{ offers }], nextCursor: null, reportedTotal: 1, actualPageSize: 1,
+      completenessSignals: { valid: true, terminal: true, explicitEmpty: false, countComparable: true, errors: [] },
+      effectiveUrl: origin + path, fetchedAt: new Date().toISOString(), responseStatus: 200,
+      responseBytes: size, responseMs: Math.round(performance.now()-start) };
+  }
   normalize(raw) { return raw.offers; }
 }

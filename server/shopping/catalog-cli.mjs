@@ -18,6 +18,7 @@ const usage = `node server/shopping/catalog-cli.mjs <comando>
                                        Valida ou publica ofertas de exportação autorizada
   sample <id>                          Testa até três páginas sem publicar
   full <id> [--dry-run]                 Coleta após amostra validada
+  refresh-product <id> <handle>        Atualiza oferta de produto público conhecido (MoxLand)
   resume <id>                          Libera nova amostra após verificação manual de acesso
   runs [id]                            Mostra histórico, bloqueios e métricas
   schedule [--watch]                   Executa trabalhos vencidos, opcionalmente a cada 60 s
@@ -40,7 +41,7 @@ if (!command || ['-h', '--help', 'help'].includes(command)) {
         if (!catalog.getStore(store.id)) catalog.upsertStore({ id: store.id, name: store.name, baseUrl });
       }
       if (!catalog.getStore('moxland')) catalog.upsertStore({ id: 'moxland', name: 'MoxLand', baseUrl: 'https://mox.land/', platform: moxland.platform,
-        crawlPolicy: { pageSize: 10, maxRequests: 800, minUsableRatio: 0.25 } });
+        crawlPolicy: { pageSize: 10, maxRequests: 800, minUsableRatio: 0.25, selectiveVerified: true, selectiveBootstrap: true } });
       logger(catalog.listStores());
     } else if (command === 'stores') {
       logger(catalog.listStores(args[0]));
@@ -58,6 +59,12 @@ if (!command || ['-h', '--help', 'help'].includes(command)) {
       if (!selected) throw new Error('Loja ou conector não cadastrado.');
       const result = await runCatalogCrawl(catalog, selected, args[0], { ...crawlOptions,
         type: command === 'sample' ? 'probe' : 'full', dryRun: command === 'sample' || args.includes('--dry-run') });
+      if (result.status !== 'complete') process.exitCode = 2;
+    } else if (command === 'refresh-product') {
+      const [id, handle] = args;
+      const selected = connectors.get(catalog.getStore(id)?.platform);
+      if (!selected?.fetchSelectivePage || !handle || args.length !== 2) throw new Error(usage);
+      const result = await runCatalogCrawl(catalog, selected, id, { ...crawlOptions, type: 'selective', query: handle, dryRun: false });
       if (result.status !== 'complete') process.exitCode = 2;
     } else if (command === 'resume') {
       logger(catalog.resumeStore(args[0]));

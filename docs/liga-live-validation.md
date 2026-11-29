@@ -33,3 +33,5 @@ Outras vitrines verificadas por leitura de página: Magic Domain, UG CardShop e 
 ## Execução em GitHub Actions
 
 Run 46315179694 confirmou explicitamente `server: cloudflare` e `cf-mitigated: challenge` em cinco lojas (CardTutor, Mox Vault, Epic One, Bazar e Bolsa do Infinito), na primeira requisição. Na MoxLand, o coletor registrou 35 variantes com preço e quantidade conhecidos, 21 compráveis, em 20 produtos, antes de interromper por descrição com labels separados por BR em vez de LI. O parser foi atualizado e recebeu teste de regressão. A amostra não foi publicada.
+
+A atualização de um produto MoxLand por handle público conhecido (`refresh-product moxland <handle>`) publica somente as variantes observadas, mesmo antes de uma varredura integral; não altera itens ausentes nem certifica cobertura total. Uma política explícita habilita o bootstrap seletivo. O smoke E2E usa essa rota com SQLite temporário e o otimizador real. Uma instalação existente deve preservar suas políticas e habilitar seletivamente o bootstrap se o operador assim decidir.

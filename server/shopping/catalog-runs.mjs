@@ -38,7 +38,7 @@ export function catalogRuns({ db, transaction, timestamp, getStore, matchOffer, 
         if (store.accessStatus === 'blocked') throw new Error('A coleta está bloqueada. Uma retomada manual precisa confirmar o acesso.');
         if (store.pauseUntil && store.pauseUntil > time) throw new Error(`Coleta pausada até ${store.pauseUntil}.`);
         if (type === 'full' && !store.lastProbeRun) throw new Error('Execute primeiro uma amostra de paginação e qualidade bem-sucedida.');
-        if (type === 'selective' && (!store.lastCompleteRun || store.crawlPolicy.selectiveVerified !== true)) {
+        if (type === 'selective' && (store.crawlPolicy.selectiveVerified !== true || (!store.lastCompleteRun && store.crawlPolicy.selectiveBootstrap !== true))) {
           throw new Error('A coleta seletiva requer uma coleta completa e validação da busca da loja.');
         }
       }

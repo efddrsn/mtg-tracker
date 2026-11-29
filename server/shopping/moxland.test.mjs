@@ -37,3 +37,13 @@ it('handles the observed merchant paragraph with br-separated labels', () => {
  const description = '<p><strong>Nome original:</strong> Test Card<br><strong>Edição:</strong> Special Guests (SPG)<br><strong>Número de coleção:</strong> 162<br><strong>Raridade:</strong> Mítica Rara</p>';
  expect(normalizeMoxlandProduct({...detail, description})[0]).toMatchObject({rawName:'Test Card', setCode:'spg',collectorNumber:'162',quantity:3,priceCents:1234});
 });
+
+it('selectively refreshes a known public product without catalog pagination', async () => {
+ const fetcher = vi.fn(async () => new Response(JSON.stringify(detail)));
+ const c = new MoxlandConnector({fetcher});
+ const result = await c.fetchSelectivePage({baseUrl:'https://mox.land'}, detail.handle, null);
+ expect(result.completenessSignals.terminal).toBe(true);
+ expect(c.normalize(result.listings[0])).toHaveLength(3);
+ expect(fetcher.mock.calls[0][0].pathname).toBe('/products/test-card-fin-321.js');
+ await expect(c.fetchSelectivePage({baseUrl:'https://mox.land'}, '../bad', null)).rejects.toThrow('Invalid');
+});
