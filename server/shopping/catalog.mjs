@@ -44,7 +44,7 @@ function formatOffer(row, currentTime) {
     language: row.language, rawCondition: row.raw_condition, condition: row.condition, finish: row.finish,
     priceCents: row.price_cents, currency: row.currency, quantity: row.quantity, availability: row.availability,
     sourceUrl: row.source_url, scryfallId: row.scryfall_id, oracleId: row.oracle_id,
-    imageUrl: row.image_url, matchStatus: row.match_status, lastVerifiedAt: row.last_verified_at, source: row.source,
+    imageUrl: row.image_url, matchStatus: row.match_status, lastVerifiedAt: row.last_verified_at, source: row.evidence_kind === 'browser_capture' ? 'browser_capture' : row.source, evidenceKind: row.evidence_kind,
     freshness: row.missing_count === 1 ? 'suspect_missing' : stale ? 'stale' : 'fresh' };
 }
 

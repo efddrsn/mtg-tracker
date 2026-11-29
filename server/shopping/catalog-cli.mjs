@@ -8,6 +8,7 @@ import { MoxlandConnector } from './moxland.mjs';
 import { runCatalogCrawl, runDueCatalogCrawls } from './catalog-crawl.mjs';
 import { importScryfallCatalog } from './catalog-scryfall.mjs';
 import { importMerchantOffers, maxOfferExportBytes } from './catalog-export.mjs';
+import { importLigaCapture, maxCaptureBytes } from './liga-capture.mjs';
 
 const [command, ...args] = process.argv.slice(2);
 const usage = `node server/shopping/catalog-cli.mjs <comando>
@@ -16,6 +17,8 @@ const usage = `node server/shopping/catalog-cli.mjs <comando>
   register <id> <nome> <origem> [json]  Cadastra loja e política opcional
   import-export <id> <arquivo.csv|tsv> [--dry-run]
                                        Valida ou publica ofertas de exportação autorizada
+  import-liga-html <id> <arquivo.html> <url> <nome> <data-ISO> [--dry-run]
+                                       Importa captura local explícita, sem acesso remoto
   sample <id>                          Testa até três páginas sem publicar
   full <id> [--dry-run]                 Coleta após amostra validada
   refresh-product <id> <handle>        Atualiza oferta de produto público conhecido (MoxLand)
@@ -54,6 +57,12 @@ if (!command || ['-h', '--help', 'help'].includes(command)) {
       const file = await stat(path);
       if (!file.isFile() || file.size > maxOfferExportBytes) throw new Error('Envie um arquivo CSV/TSV de até 32 MiB.');
       logger(importMerchantOffers(catalog, id, await readFile(path), { dryRun: flag === '--dry-run' }));
+    } else if (command === 'import-liga-html') {
+      const [id,path,url,name,observedAt,flag]=args;
+      if(!id||!path||!url||!name||!observedAt||(flag&&flag!=='--dry-run')||args.length>6) throw new Error(usage);
+      const file=await stat(path);
+      if(!file.isFile()||file.size>maxCaptureBytes)throw new Error('HTML de até 8 MiB.');
+      logger(importLigaCapture(catalog,id,await readFile(path),{url,name,observedAt,dryRun:flag==='--dry-run'}));
     } else if (command === 'sample' || command === 'full') {
       const selected = connectors.get(catalog.getStore(args[0])?.platform);
       if (!selected) throw new Error('Loja ou conector não cadastrado.');

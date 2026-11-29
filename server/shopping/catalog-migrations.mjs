@@ -82,4 +82,10 @@ export const catalogMigrations = [
   ALTER TABLE catalog_offers ADD COLUMN source TEXT NOT NULL DEFAULT 'http' CHECK (source IN ('http', 'merchant_export'));
   ALTER TABLE catalog_stores ADD COLUMN last_offer_import_at TEXT;
   `,
+  `
+  ALTER TABLE catalog_crawl_runs ADD COLUMN evidence_kind TEXT NOT NULL DEFAULT 'direct_http' CHECK (evidence_kind IN ('direct_http','merchant_export','browser_capture'));
+  ALTER TABLE catalog_offers ADD COLUMN evidence_kind TEXT NOT NULL DEFAULT 'direct_http' CHECK (evidence_kind IN ('direct_http','merchant_export','browser_capture'));
+  UPDATE catalog_crawl_runs SET evidence_kind='merchant_export' WHERE source='merchant_export';
+  UPDATE catalog_offers SET evidence_kind='merchant_export' WHERE source='merchant_export';
+  `,
 ];

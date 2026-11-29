@@ -43,3 +43,11 @@ A prévia em modo catálogo pode habilitar `SHOPPING_LIVE_REFRESH=1` para consul
 Run 46316139940: 3 de 3 unidades alocadas, total R$ 661,81, usando cinco variantes observadas em três produtos (duas esgotadas), no catálogo SQLite e otimizador reais. Amostra de três páginas: 30 produtos, 51 variantes, 100% com preço e quantidade conhecidos e 31 compráveis; 33 requisições; execução completa sem colisões. A etapa posterior inclui o fluxo de comandos do agente em cima dessas ofertas e uma varredura integral separada. Nenhum resultado representa estoque LigaMagic.
 
 Pesquisa adicional: https://runebi.com/guias/dados-da-ligamagic documenta relatórios de estoque no painel do lojista; formato real precisa ser fornecido com autorização. https://reefapi.com/ligamagic-api depende do marketplace e não atende à restrição original. A navegação convencional no Bazar também encontrou desafio na home. Não há evidência de uma API pública independente comum às vitrines.
+
+## Resultado integral (run 46316869450)
+
+536 produtos, 992 variantes, 562 compráveis, 100% com preço e quantidade conhecidos, 590 requisições, 54 páginas, zero colisões, aproximadamente 29 min. O agente cumpriu 5/5 unidades por R$ 104,81. O teste não importou a base Scryfall (matched=0); não confundir identidade de nome/edição declarada pelo lojista com correspondência Scryfall completa. Artefato verificado: https://github.com/efddrsn/mtg-tracker/actions/runs/46316869450.
+
+## Captura local de página LigaMagic (contingência, não automatiza acesso)
+
+A rota `import-liga-html <id> <arquivo.html> <url> <nome> <data-ISO> [--dry-run]` usa HTML de uma página de produto já acessada legitimamente por um operador. Confirme o nome, link público do produto e horário real da observação. Não utilize páginas de desafio, login, carrinho ou HTML gerado. O parser aceita apenas linhas com preço e quantidade explícitos e identidade do produto corroborada no título. A captura não desbloqueia o coletor, não certifica o catálogo completo, não invalida variantes ausentes e não substitui observações mais novas. Proveniência browser_capture fica registrada separadamente em ofertas e histórico. Não há HTML real de uma vitrine validado nesta sessão: o teste é de integração com fixture; não declarar como fonte operacional. Se a loja disponibilizar exportação, utilizar a rota separada de exportação autorizada.
