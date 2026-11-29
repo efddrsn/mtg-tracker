@@ -1,0 +1,43 @@
+name: Validate real catalog identity
+on:
+  push:
+    branches: [codex/mtg-whatsapp-agent]
+    paths:
+      - '.github/workflows/shopping-catalog-identity.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  identity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.19.0'
+          cache: npm
+      - run: echo "SHOPPING_DATA_DIR=$RUNNER_TEMP/shopping-identity" >> "$GITHUB_ENV"
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-moxland-catalog
+          run-id: 46316869450
+          github-token: ${{ github.token }}
+          path: ${{ env.SHOPPING_DATA_DIR }}
+      - run: node server/shopping/catalog-cli.mjs scryfall
+      - name: Report validated card identities without inferring language
+        run: |
+          node --input-type=module - <<'NODE'
+          import { DatabaseSync } from 'node:sqlite';
+          import { join } from 'node:path';
+          import assert from 'node:assert/strict';
+          const db=new DatabaseSync(join(process.env.SHOPPING_DATA_DIR,'catalog.sqlite'),{readOnly:true});
+          const metrics=db.prepare("SELECT count(*) AS offers, sum(CASE WHEN oracle_id IS NOT NULL THEN 1 ELSE 0 END) AS oracleMatches, sum(CASE WHEN scryfall_id IS NOT NULL THEN 1 ELSE 0 END) AS exactMatches, sum(CASE WHEN language IS NOT NULL THEN 1 ELSE 0 END) AS knownLanguage FROM catalog_offers WHERE store_id='moxland'").get();
+          assert.ok(metrics.oracleMatches>0,'No catalog offers identified');
+          assert.equal(metrics.knownLanguage,0,'Unknown merchant language was inferred');
+          console.log(JSON.stringify({event:'catalog_identity_proof',...metrics}));
+          db.close();
+          NODE
+      - run: node server/shopping/full-catalog-smoke.mjs

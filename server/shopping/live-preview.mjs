@@ -10,7 +10,7 @@ if(!env.SHOPPING_PREVIEW_ORIGIN&&env.RAILWAY_PUBLIC_DOMAIN)env.SHOPPING_PREVIEW_
 const config=previewConfiguration(env);
 const delay=Number(env.SHOPPING_SYNC_START_DELAY_MS??0);
 if(!Number.isSafeInteger(delay)||delay<0||delay>86400000)throw new Error('Invalid initial sync delay');
-let child=null, runtime=null,timer=null,stopping=false;
+let child=null, runtime=null,timer=null,stopping=false,lastScryfallAttempt=0;
 async function cli(...args){
  const p=spawn(process.execPath,['server/shopping/catalog-cli.mjs',...args],{env,stdio:'inherit'});
  child=p;
@@ -25,6 +25,11 @@ async function cycle(){
   if(store?.enabled&&store.accessStatus!=='blocked'&&(!store.pauseUntil||Date.parse(store.pauseUntil)<=Date.now())){
    if(!store.lastProbeRun)await cli('sample','moxland');
    if(!stopping)await cli('schedule');
+  }
+  if(!stopping && env.SHOPPING_SCRYFALL_SYNC==='1' && Date.now()-lastScryfallAttempt>=24*3600000){
+   lastScryfallAttempt=Date.now();
+   const result=await cli('scryfall');
+   if(result!==0)console.error('shopping_scryfall_sync_failed code='+result);
   }
  }catch(error){console.error(JSON.stringify({event:'shopping_sync_error',message:error.message}));}
  finally{if(!stopping)timer=setTimeout(cycle,3600000);}
