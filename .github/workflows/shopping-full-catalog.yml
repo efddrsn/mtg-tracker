@@ -15,7 +15,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 65
     env:
-      SHOPPING_DATA_DIR: ${{ runner.temp }}/shopping-live-full
       SHOPPING_DAILY_REQUESTS: '1000'
     steps:
       - uses: actions/checkout@v4
@@ -23,6 +22,7 @@ jobs:
         with:
           node-version: '22.19.0'
           cache: npm
+      - run: echo "SHOPPING_DATA_DIR=$RUNNER_TEMP/shopping-live-full" >> "$GITHUB_ENV"
       - run: npm ci
       - name: Initialize catalog and validate the source
         run: |
