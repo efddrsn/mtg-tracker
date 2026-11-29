@@ -1,6 +1,6 @@
 # POC com o número de teste da Meta
 
-Decisão aprovada em 28/11/2026. O serviço usa a [WhatsApp Cloud API da Meta](https://developers.facebook.com/documentation/business-messaging/whatsapp/get-started/) com o número de teste e respondendo a destinatários verificados. O processo da POC roda separado do MTG Tracker.
+Registro da POC encerrada em 29/11/2026. Os testes usaram uma Graph API simulada. A [decisão atual de transporte](whatsapp-spike.md) está no comparativo.
 
 ## Configuração
 

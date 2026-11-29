@@ -1,6 +1,6 @@
 # Agente de compras de Magic
 
-O código acrescenta um serviço de compras ao MTG Tracker a partir de `0528251`. A implementação usa o backend Node e reaproveita o cadastro de lojas do protótipo. A consulta ao marketplace e as estratégias de fallback do aplicativo existente ficam fora deste caminho de coleta. O simulador roda localmente no terminal. O transporte real para o número de teste da Meta tem [configuração própria](whatsapp-meta-poc.md). A decisão e os critérios da POC estão no [spike de WhatsApp](whatsapp-spike.md).
+O código acrescenta um serviço de compras ao MTG Tracker a partir de `0528251`. A implementação usa o backend Node e reaproveita o cadastro de lojas do protótipo. A consulta ao marketplace e as estratégias de fallback do aplicativo existente ficam fora deste caminho de coleta. O simulador roda localmente no terminal. A escolha de transporte para o próximo teste real está no [spike de WhatsApp](whatsapp-spike.md).
 
 ## Componentes
 
@@ -47,4 +47,4 @@ No simulador, digite uma mensagem ou `/txt /caminho/decklist.txt`. O provedor do
 - Testes de parser, catálogo, otimização e conversa usam fixtures ou serviços simulados. Cobrem cenários de texto/TXT, formato de 1/2/10/11 ofertas, revisão, deduplicação, seleção de lojas, seis lojas para maximizar cobertura e links diretos.
 - Requisições diretas de amostra deste ambiente para Bazar de Bagdá, CardTutor, Mox Vault e Epic One retornaram HTTP 403. A coleta parou na primeira página. A amostra histórica confirma estruturas de HTML e paginação. A qualidade de variantes, preços e quantidades nas vitrines atuais continua sem validação.
 - A importação suporta formatos usuais de decklist em UTF-8, inclusive quantidade e impressão em `2 Nome (SET) 123`. Compatibilidade com exportações reais da LigaMagic permanece por validar.
-- O transporte da Meta passou por integração local com Graph simulada. A entrega e a renderização em clientes reais aguardam configuração do número de teste. O modelo real e a implantação também precisam de validação em ambiente operacional.
+- O transporte da Meta passou por integração local com Graph simulada. A entrega e a renderização em clientes reais seguem pendentes para o próximo transporte. O modelo real e a implantação também precisam de validação em ambiente operacional.

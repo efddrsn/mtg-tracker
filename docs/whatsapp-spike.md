@@ -1,6 +1,8 @@
 # Spike de transporte WhatsApp
 
-Pesquisa de 28/11/2026. Decisão aprovada em 28/11/2026: testar primeiro a **WhatsApp Cloud API oficial da Meta**. A documentação descreve o requisito determinante: uma mensagem de carrossel nativa montada em tempo de execução, com imagem, texto e URL próprios por carta, sem cadastro em catálogo ou aprovação de template dentro da janela de atendimento. A inspeção foi documental. A entrega e a renderização ainda precisam ser medidas no número de teste.
+**Atualização de 29/11/2026.** A POC com a Cloud API foi encerrada antes de um teste real. O próximo candidato proposto é **WuzAPI 1.1.1**, com pareamento por QR e carrossel de 2 a 10 cartas, cada uma com imagem e link. A aprovação da mudança e a renderização em clientes reais estão pendentes. [API do WuzAPI](https://github.com/asternic/wuzapi/blob/v1.1.1/API.md#send-carousel-message)
+
+A comparação abaixo registra a pesquisa de 28/11/2026.
 
 ## Comparação
 
@@ -21,13 +23,13 @@ Pesquisa de 28/11/2026. Decisão aprovada em 28/11/2026: testar primeiro a **Wha
 
 O repositório do protótipo não contém integração WAHA ou BrOrlandi no baseline inspecionado. Para rotas com pareamento, compatibilidade pode mudar após atualizações do WhatsApp. As fontes não oferecem uma comparação de latência ou disponibilidade nas mesmas condições. A POC deve registrar tempos de webhook, download, aceite e entrega, além do resultado visual.
 
-## Recomendação, fallback e custos
+## Avaliação inicial de alternativas e custos
 
 1. **Meta Cloud direta.** Funciona com o backend Node existente via HTTP e webhook, sem processo Chromium ou sessão QR persistente. O formato interativo permite URL de lojista por carta. Um template de marketing pede aprovação e congela o desenho do template. Um carrossel de catálogo usa produtos cadastrados. Nenhum dos dois é necessário para o teste reativo. [Interativo](https://developers.facebook.com/documentation/business-messaging/whatsapp/messages/interactive-media-carousel-messages/) · [Template](https://developers.facebook.com/documentation/business-messaging/whatsapp/templates/marketing-templates/media-card-carousel-templates/)
 2. **Infobip se o onboarding direto for o bloqueio.** Usa a mesma Cloud API. Vale verificar o remetente de trial antes de propor uma assinatura. Se o problema estiver no formato da própria Meta, um BSP pode reproduzir a mesma limitação. Se for necessário mudar de mecanismo, o candidato técnico mais diretamente comprovado é WuzAPI, com a ressalva de retry e compatibilidade. Mudar a tecnologia da POC requer aprovação.
 3. **Custo e regras no Brasil.** Desde outubro de 2026, a documentação consultada prevê 1.000 mensagens de serviço entregues por número/mês incluídas e cobrança após a franquia. A tabela publicada em USD lista US$0,0068 por entrega de serviço para o Brasil após a franquia. Confirmar moeda, categoria, data de vigência e franquia na conta usada antes de qualquer envio faturável. Custos de hospedagem e modelo são separados. A Meta documenta mensagens de serviço com IA de terceiro e uma categoria separada para provedores de IA de propósito geral, objeto de disputa no Brasil. O uso proposto é um atendimento especializado em compras de MTG; confirmar enquadramento e política da conta antes de lançamento. Em produção, manter caminho explícito de atendimento humano, privacidade e opt-in quando aplicável. [Preços Meta](https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing/) · [Tabela USD](https://www.gupshup.ai/resources/wp-content/uploads/2026/11/USD_Oct2026.pdf) · [Categoria IA](https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing/ai-providers/) · [CADE](https://www.gov.br/cade/pt-br/assuntos/noticias/cade-mantem-multa-diaria-contra-meta-e-whatsapp-por-descumprimento-de-medida-preventiva) · [Política](https://whatsappbusiness.com/policy/)
 
-## POC aprovada
+## Escopo da POC anterior
 
 Veja a [configuração do serviço de teste](whatsapp-meta-poc.md).
 
