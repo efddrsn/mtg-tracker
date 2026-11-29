@@ -119,3 +119,34 @@ it('uses imported offer quantities, prices and shop links through the same catal
     rmSync(dataDir, { recursive: true, force: true });
   }
 });
+
+it('authenticates local collector separately and exposes captured Liga variants through the agent',async()=>{
+ const dataDir=mkdtempSync(join(tmpdir(),'shopping-local-collector-'));
+ const now=()=>Date.UTC(2026,10,29,22);
+ const catalog=openCatalog(join(dataDir,'catalog.sqlite'),{now});
+ catalog.upsertStore({id:'cardtutor',name:'CardTutor',baseUrl:'https://www.cardtutor.com.br/'});
+ const run=catalog.beginCrawl('cardtutor','probe',true,'2');
+ catalog.finishCrawl(run.id,{status:'blocked',errors:['403'],metrics:{}});
+ const captureKey='test-collector-key-not-for-production-1234';
+ const {runtime,base}=await listen({dataDir,mode:'catalog',captureKey},{catalog,now});
+ try{
+  const payload={storeId:'cardtutor',url:'https://www.cardtutor.com.br/?view=ecom/item&refid=test',name:'Test Card',
+   observedAt:'2026-11-29T21:00:00Z',html:'<h1>Test Card</h1><div class="table-cards-row" data-variant-id="one" data-set-code="cmm" data-collector-number="396" data-language="en" data-condition="NM" data-finish="normal"><div class="qty">2 unid.</div><div class="card-preco">R$ 12,50</div></div>'};
+  const post=(body,key=captureKey)=>fetch(base+'/api/collector/liga',{method:'POST',headers:{authorization:'Bearer '+key,'content-type':'application/json'},body:JSON.stringify(body)});
+  expect((await post(payload,'wrong')).status).toBe(401);
+  expect((await post({...payload,html:'<title>Just a moment...</title>'})).status).toBe(422);
+  const dry=await (await post(payload)).json();
+  expect(dry.metrics.wouldWrite).toBe(1);
+  expect(catalog.searchOffers([{name:'Test Card'}])).toEqual([]);
+  const saved=await (await post({...payload,dryRun:false})).json();
+  expect(saved).toMatchObject({status:'complete',source:'browser_capture',metrics:{written:1}});
+  expect(catalog.getStore('cardtutor').accessStatus).toBe('blocked');
+  const client=await state(base);
+  await message(base,client.cookie,{messageId:'collector-list',text:'3 Test Card'});
+  const buy=await (await message(base,client.cookie,{messageId:'collector-plan',text:'/comprar'})).json();
+  const text=buy.messages.map(m=>m.text??m.caption??'').join(' ');
+  expect(text).toContain('2 de 3 unidades');
+  expect(text).toContain('25,00');
+  expect(text).toContain(payload.url);
+ }finally{await runtime.close();catalog.close();rmSync(dataDir,{recursive:true,force:true});}
+});
