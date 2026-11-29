@@ -1,0 +1,41 @@
+name: Shopping complete real inventory
+on:
+  push:
+    branches: [codex/mtg-whatsapp-agent]
+    paths:
+      - '.github/workflows/shopping-full-catalog.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: shopping-full-catalog
+  cancel-in-progress: false
+jobs:
+  full-inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    env:
+      SHOPPING_DATA_DIR: ${{ runner.temp }}/shopping-live-full
+      SHOPPING_DAILY_REQUESTS: '1000'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.19.0'
+          cache: npm
+      - run: npm ci
+      - name: Initialize catalog and validate the source
+        run: |
+          node server/shopping/catalog-cli.mjs seed
+          node server/shopping/catalog-cli.mjs sample moxland
+      - name: Synchronize all observed MoxLand products
+        run: node server/shopping/catalog-cli.mjs full moxland
+      - name: Validate persisted full catalog via the real agent
+        run: node server/shopping/full-catalog-smoke.mjs
+      - name: Archive verified catalogue snapshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: verified-moxland-catalog
+          path: ${{ env.SHOPPING_DATA_DIR }}/catalog.sqlite
+          retention-days: 3
+          if-no-files-found: error

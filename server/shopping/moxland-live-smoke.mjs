@@ -4,6 +4,10 @@ import { MoxlandConnector } from './moxland.mjs';
 import { runCatalogCrawl } from './catalog-crawl.mjs';
 import { optimizePurchase } from './optimizer.mjs';
 import assert from 'node:assert/strict';
+import { createShoppingAgent } from './agent.mjs';
+import { createPreviewModel } from './preview-model.mjs';
+import { openSessions } from './sessions.mjs';
+import { createMockTransport } from './mock-transport.mjs';
 const catalog = openCatalog(':memory:');
 try {
  const store = catalog.upsertStore({id:'moxland',name:'MoxLand',baseUrl:'https://mox.land/',platform:'moxland-shopify',
@@ -24,6 +28,18 @@ try {
  assert.ok(plan.fulfilledUnits>0,'Optimizer did not consume real inventory');
  assert.ok(plan.totalCents>0);
  assert.ok(plan.groups.every(g=>g.allocations.every(a=>a.offer.sourceUrl.startsWith('https://mox.land/products/'))));
+ const sessions=openSessions(':memory:');
+ const sent=[];
+ try {
+  const agent=createShoppingAgent({catalog,sessions,model:createPreviewModel({mode:'live'}),transport:createMockTransport({output:m=>sent.push(m)})});
+  const send=(messageId,text)=>agent.receive({conversation:'live-smoke',messageId,text});
+  await send('import',items.map(i=>'1 '+i.name).join('\n'));
+  const found=await send('search','/buscar '+usable[0].rawName);
+  assert.ok(found.reply.includes('MoxLand')&&found.reply.includes('https://mox.land/products/'),'Agent search omitted live offers');
+  await send('buy','/comprar');
+  assert.ok(sent.some(m=>m.text?.includes(plan.fulfilledUnits+' de '+plan.requestedUnits+' unidades')),'Agent purchase summary omitted observed coverage');
+  assert.ok(sent.some(m=>m.text?.includes('https://mox.land/products/')||m.caption?.includes('https://mox.land/products/')||m.cards?.some(c=>c.url?.startsWith('https://mox.land/products/'))),'Agent did not present retailer links');
+ }finally{sessions.close();}
  console.log(JSON.stringify({event:'live_purchase_proof',offers:offers.map(o=>({name:o.rawName,priceCents:o.priceCents,quantity:o.quantity,availability:o.availability,url:o.sourceUrl,verified:o.lastVerifiedAt})),
   fulfilled:plan.fulfilledUnits,requested:plan.requestedUnits,totalCents:plan.totalCents,groups:plan.groups.map(g=>({storeId:g.storeId,units:g.units,subtotalCents:g.subtotalCents}))}));
 } finally {catalog.close();}

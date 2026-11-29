@@ -37,3 +37,9 @@ Run 46315179694 confirmou explicitamente `server: cloudflare` e `cf-mitigated: c
 A atualização de um produto MoxLand por handle público conhecido (`refresh-product moxland <handle>`) publica somente as variantes observadas, mesmo antes de uma varredura integral; não altera itens ausentes nem certifica cobertura total. Uma política explícita habilita o bootstrap seletivo. O smoke E2E usa essa rota com SQLite temporário e o otimizador real. Uma instalação existente deve preservar suas políticas e habilitar seletivamente o bootstrap se o operador assim decidir.
 
 A prévia em modo catálogo pode habilitar `SHOPPING_LIVE_REFRESH=1` para consultar a MoxLand pelo nome exato antes de buscar/otimizar uma lista pequena, com cache de índice, limite de variantes e orçamento de requisições. Não ativa consultas às vitrines bloqueadas. Em interface exposta, exige a chave de prévia. Planos e buscas incluem cobertura por loja para não confundir base parcial com estoque esgotado.
+
+## Resultado confirmado do smoke anterior
+
+Run 46316139940: 3 de 3 unidades alocadas, total R$ 661,81, usando cinco variantes observadas em três produtos (duas esgotadas), no catálogo SQLite e otimizador reais. Amostra de três páginas: 30 produtos, 51 variantes, 100% com preço e quantidade conhecidos e 31 compráveis; 33 requisições; execução completa sem colisões. A etapa posterior inclui o fluxo de comandos do agente em cima dessas ofertas e uma varredura integral separada. Nenhum resultado representa estoque LigaMagic.
+
+Pesquisa adicional: https://runebi.com/guias/dados-da-ligamagic documenta relatórios de estoque no painel do lojista; formato real precisa ser fornecido com autorização. https://reefapi.com/ligamagic-api depende do marketplace e não atende à restrição original. A navegação convencional no Bazar também encontrou desafio na home. Não há evidência de uma API pública independente comum às vitrines.
