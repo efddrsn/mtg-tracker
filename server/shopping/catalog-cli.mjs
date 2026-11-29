@@ -38,7 +38,7 @@ if (!command || ['-h', '--help', 'help'].includes(command)) {
   const crawlOptions = { logger, aggregateDailyLimit: Number(process.env.SHOPPING_DAILY_REQUESTS ?? 1000) };
   try {
     if (command === 'seed') {
-      for (const store of [...stores, { id: 'bazar-bagda', name: 'Bazar de Bagdá', origin: 'https://www.bazardebagda.com.br/' }]) {
+      for (const store of [...stores, { id: 'bazar-bagda', name: 'Bazar de Bagdá', origin: 'https://www.bazardebagda.com.br/' }, {id:'bolsa-infinito',name:'Bolsa do Infinito',origin:'https://loja.bolsadoinfinito.com.br/'}]) {
         // Existing access, policy, and validated origins come from the operator's registry.
         const baseUrl = store.id === 'epicone' ? 'https://www.epicone.com.br/' : store.origin;
         if (!catalog.getStore(store.id)) catalog.upsertStore({ id: store.id, name: store.name, baseUrl });

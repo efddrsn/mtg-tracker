@@ -1,4 +1,5 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { importLigaCapture, maxCaptureBytes } from './liga-capture.mjs';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
@@ -47,7 +48,8 @@ export function previewConfiguration(env = process.env) {
     throw new Error('Configuração da conversa temporária inválida.');
   if (model && !['localhost', '127.0.0.1', '::1'].includes(bind) && !env.SHOPPING_PREVIEW_KEY)
     throw new Error('Defina SHOPPING_PREVIEW_KEY ao expor uma prévia com modelo a outras máquinas.');
-  return { mode, port, ttlMs, bind, origin, portal, model, liveRefresh: env.SHOPPING_LIVE_REFRESH === '1', key: env.SHOPPING_PREVIEW_KEY, dataDir: env.SHOPPING_DATA_DIR ?? '.shopping-data' };
+  if(env.SHOPPING_CAPTURE_KEY && env.SHOPPING_CAPTURE_KEY.length<32) throw new Error('Chave de captura muito curta.');
+  return { mode, port, ttlMs, bind, origin, portal, model, captureKey:env.SHOPPING_CAPTURE_KEY, liveRefresh: env.SHOPPING_LIVE_REFRESH === '1', key: env.SHOPPING_PREVIEW_KEY, dataDir: env.SHOPPING_DATA_DIR ?? '.shopping-data' };
 }
 
 function openOutbox(path, now, ttlMs) {
@@ -107,6 +109,22 @@ function browserRecipient(req, res, config) {
   const secure = config.portal || config.origin?.startsWith('https://') ? '; Secure' : '';
   res.setHeader('Set-Cookie', `${cookie}=${recipient}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${Math.floor(config.ttlMs / 1000)}${secure}`);
   return recipient;
+}
+
+function equalSecret(a,b){
+  const x=Buffer.from(String(a??'')), y=Buffer.from(String(b??''));
+  return x.length===y.length && timingSafeEqual(x,y);
+}
+async function readCapture(req){
+ if(req.headers['content-type']?.split(';')[0]!=='application/json')throw new RequestError(415,'Envie JSON.');
+ const limit=maxCaptureBytes+16384;
+ if(Number(req.headers['content-length'])>limit)throw new RequestError(413,'Captura muito grande.');
+ const chunks=[];let size=0;
+ for await(const part of req.iterator({destroyOnReturn:false})){size+=part.length;if(size>limit)throw new RequestError(413,'Captura muito grande.');chunks.push(part);}
+ let payload;
+ try{payload=JSON.parse(Buffer.concat(chunks).toString('utf8'));}catch{throw new RequestError(400,'Captura inválida.');}
+ if(!payload||typeof payload!=='object'||typeof payload.html!=='string'||typeof payload.storeId!=='string'||typeof payload.url!=='string'||typeof payload.name!=='string'||typeof payload.observedAt!=='string'||(payload.dryRun!==undefined&&typeof payload.dryRun!=='boolean'))throw new RequestError(400,'Captura inválida.');
+ return payload;
 }
 
 async function readEvent(req) {
@@ -187,6 +205,16 @@ export function createPreviewRuntime(config, { now = Date.now, logger = () => {}
     res.setHeader('content-security-policy', policy);
     res.setHeader('referrer-policy', 'no-referrer');
     if (req.method === 'GET' && req.url === '/health') return json(res, 200, { status: 'ok' });
+    if(req.method==='POST'&&req.url==='/api/collector/liga'){
+      if(mode!=='catalog'||!options.captureKey)return json(res,404,{error:'Coletor desabilitado.'});
+      if(!equalSecret(req.headers.authorization,'Bearer '+options.captureKey))return json(res,401,{error:'Credencial de coleta inválida.'});
+      const capture=await readCapture(req);
+      try{
+        const result=importLigaCapture(catalog,capture.storeId,Buffer.from(capture.html),{url:capture.url,name:capture.name,observedAt:capture.observedAt,dryRun:capture.dryRun??true,now});
+        logger({event:'liga_capture_received',storeId:capture.storeId,dryRun:result.dryRun,metrics:result.metrics});
+        return json(res,200,{status:result.status,source:result.source,runId:result.id,metrics:result.metrics});
+      }catch(error){return json(res,422,{error:error.message.slice(0,300)});}
+    }
     if (options.key) {
       const credentials = Buffer.from(`preview:${options.key}`).toString('base64');
       if (req.headers.authorization !== `Basic ${credentials}`) {
