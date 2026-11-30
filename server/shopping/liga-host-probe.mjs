@@ -1,7 +1,8 @@
 // One-time, read-only production-egress test. No proxy, identity masking,
 // CAPTCHA interaction, cookie import or retries after denied access.
 import { chromium } from 'playwright';
-import { mkdir, open, writeFile } from 'node:fs/promises';
+import { mkdir, open, readFile, writeFile } from 'node:fs/promises';
+import { pathToFileURL } from 'node:url';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { openCatalog } from './catalog.mjs';
@@ -27,13 +28,14 @@ async function navigate(page,url,base){
  const after=await inspect(page,base,response);
  return after;
 }
-export async function runHostedLigaProbe(dataDir){
+export async function runHostedLigaProbe(dataDir,{environment='railway-preview'}={}){
+ if(!/^[a-z0-9][a-z0-9-]{0,63}$/.test(environment))throw new Error('Invalid environment label');
  await mkdir(dataDir,{recursive:true});
  // Keep an attempt marker on the persistent volume to avoid repetitive
  // requests following any automatic deployment or restart.
  const marker=join(dataDir,'liga-host-probe-v1.started');
  let lock;
- try{lock=await open(marker,'wx');}catch(e){if(e.code==='EEXIST'){console.log('liga_host_probe_skipped already_attempted');return;}throw e;}
+ try{lock=await open(marker,'wx');}catch(e){if(e.code==='EEXIST'){console.log('liga_host_probe_skipped already_attempted');try{return JSON.parse(await readFile(join(dataDir,'liga-host-probe-v1.json'),'utf8'));}catch{return {environment,results:[],incomplete:true};}}throw e;}
  await lock.writeFile(new Date().toISOString());await lock.close();
  const results=[];
  const log=result=>{results.push(result);console.log('liga_host_probe '+JSON.stringify(result));};
@@ -70,7 +72,17 @@ export async function runHostedLigaProbe(dataDir){
  }catch(e){log({stage:'browser',result:'inconclusive',message:String(e.message).slice(0,300)});}
  finally{
   await browser?.close();
-  await writeFile(join(dataDir,'liga-host-probe-v1.json'),JSON.stringify({finishedAt:new Date().toISOString(),environment:'railway-preview',results},null,2),{mode:0o600});
+  await writeFile(join(dataDir,'liga-host-probe-v1.json'),JSON.stringify({finishedAt:new Date().toISOString(),environment,results},null,2),{mode:0o600});
   console.log('liga_host_probe_finished '+JSON.stringify({stores:results.length,verified:results.filter(r=>r.result==='verified_sample').length,blocked:results.filter(r=>r.result==='blocked').length}));
  }
+ return {environment,results};
+}
+
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
+ try{
+  const report=await runHostedLigaProbe(process.env.SHOPPING_PROBE_DATA_DIR??'/probe-results',{environment:process.env.SHOPPING_PROBE_ENVIRONMENT??'external-vps'});
+  const verified=report.results.filter(r=>r.result==='verified_sample').length;
+  console.log('liga_external_probe_summary '+JSON.stringify({environment:report.environment,verified,results:report.results.length,incomplete:!!report.incomplete}));
+  if(!verified||report.incomplete||report.results.length!==targets.length)process.exitCode=2;
+ }catch(error){console.error('liga_external_probe_error '+error.message);process.exitCode=2;}
 }

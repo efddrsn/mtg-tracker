@@ -61,3 +61,15 @@ Implementação independente: `node server/shopping/liga-local-browser.mjs cardt
 ## Teste na infraestrutura final
 
 `SHOPPING_LIGA_HOST_PROBE=1` executa uma amostra única por vitrine no serviço Railway existente, usando Chromium normal headless e o mesmo egress do futuro coletor. Começa na listagem pública, consulta no máximo uma página de produto por loja, valida a captura em SQLite temporário sem publicar, para imediatamente em bloqueio/desafio e grava resultado no volume. Sem proxy, evasão, ou necessidade do computador do usuário. O marcador persistente impede repetição em redeploy. A ativação é explícita e o teste não cria outro serviço. Uma amostra bem-sucedida não equivale a cobertura integral. Nenhum resultado presumido antes dos logs.
+
+## Teste externo em VPS brasileira
+
+Railway California: 5/5 HTTP 403, `cf-mitigated: challenge` e `cf-ray` terminando em SJC; nenhuma oferta observada. Railway não lista regiões no Brasil: https://docs.railway.com/deployments/regions. Não migrar o serviço com volume nem contratar máquina permanente antes de verificar acesso.
+
+O mesmo teste está disponível como imagem independente `Dockerfile.liga-probe` (Node 24 + Chromium, sem servidor HTTP público, sem segredo ou dependência da Railway). Executar em uma VPS Linux x86_64 com Docker, 2 GB de RAM disponíveis para o contêiner e espaço de disco suficiente para a imagem. O repositório é público:
+
+    git clone --branch codex/mtg-whatsapp-agent --single-branch https://github.com/efddrsn/mtg-tracker.git
+    cd mtg-tracker
+    bash scripts/run-liga-vps-probe.sh ./liga-probe-results brazil-vps
+
+Resultado em `liga-probe-results/liga-host-probe-v1.json`; código 2 se nenhum produto confirmado ou teste incompleto. A marca de tentativa persistente impede repetição após um bloqueio. O relatório não contém cookies, credenciais, HTML de desafio, nem dados de comprador. Nenhuma oferta é publicada. A etiqueta de ambiente identifica a execução e não certifica a região do IP: confirme a localização real no painel do provedor. Se houver uma amostra válida, validar estabilidade e cobertura antes de conectar a ingestão já existente. Sem parceria com lojista. Se houver bloqueio, não insistir nem mudar identidade para contorná-lo. Ainda não há VPS brasileira provisionada.
