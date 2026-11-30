@@ -38,6 +38,7 @@ if(await cli('seed')!==0)throw new Error('Unable to initialize catalog');
 runtime=createPreviewRuntime(config,{logger:console.error});
 runtime.server.listen(config.port,config.bind,()=>{
  console.log(JSON.stringify({event:'shopping_preview_ready',mode:'catalog',port:config.port,agent:config.model?'model':'commands',liveRefresh:true}));
+ if(env.SHOPPING_LIGA_HOST_PROBE==='1')void import('./liga-host-probe.mjs').then(({runHostedLigaProbe})=>runHostedLigaProbe(config.dataDir)).catch(error=>console.error('liga_host_probe_error '+JSON.stringify({message:error.message})));
  if(env.SHOPPING_BOOT_SMOKE==='1')void import('./hosted-smoke.mjs').then(({hostedSmoke})=>hostedSmoke(config)).catch(error=>console.error(JSON.stringify({event:'hosted_smoke_failed',message:error.message})));
 });
 if(env.SHOPPING_SYNC_ENABLED==='1')timer=setTimeout(cycle,delay);
