@@ -1,0 +1,50 @@
+name: AWS Lightsail preflight (Sao Paulo)
+on:
+  push:
+    branches: [codex/mtg-whatsapp-agent]
+    paths:
+      - '.github/workflows/aws-liga-preflight.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: aws-liga-preflight
+  cancel-in-progress: false
+jobs:
+  preflight:
+    if: github.repository == 'efddrsn/mtg-tracker' && github.ref == 'refs/heads/codex/mtg-whatsapp-agent'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check private role configuration
+        env:
+          AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
+        run: |
+          if [ -z "$AWS_ROLE_ARN" ]; then
+            echo "::error::Set repository Actions secret AWS_ROLE_ARN, then rerun this job."
+            exit 1
+          fi
+          [[ "$AWS_ROLE_ARN" =~ ^arn:aws:iam::[0-9]{12}:role/mtg-liga-probe-github$ ]]
+      - name: Authenticate using short-lived GitHub OIDC credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: sa-east-1
+          role-session-name: liga-preflight
+          role-duration-seconds: 900
+          mask-aws-account-id: true
+      - name: Inspect plans, region, available images and existing probe count
+        env:
+          AWS_PAGER: ''
+        run: |
+          set -euo pipefail
+          aws lightsail get-bundles --region sa-east-1 --output json > /tmp/bundles.json
+          aws lightsail get-blueprints --region sa-east-1 --output json > /tmp/blueprints.json
+          aws lightsail get-regions --region sa-east-1 --include-availability-zones --output json > /tmp/regions.json
+          aws lightsail get-instances --region sa-east-1 --output json > /tmp/instances.json
+          jq '[.bundles[] | select(.isActive==true and (.supportedPlatforms|index("LINUX_UNIX")) and .ramSizeInGb<=4) | {bundleId,price,ramSizeInGb,cpuCount,diskSizeInGb,publicIpv4AddressCount}]|sort_by(.price)' /tmp/bundles.json
+          jq '[.blueprints[] | select(.isActive==true and .type=="os" and (.name|test("Ubuntu|Debian";"i"))) | {blueprintId,name,version,platform,minPower}]' /tmp/blueprints.json
+          jq '[.regions[] | select(.name=="sa-east-1") | {name,availabilityZones}]' /tmp/regions.json
+          jq '{existingProjectInstances: [.instances[] | select(any(.tags[]?; .key=="Project" and .value=="mtg-liga-probe"))] | length}' /tmp/instances.json
+          echo 'aws_liga_preflight_verified: no resources created'
