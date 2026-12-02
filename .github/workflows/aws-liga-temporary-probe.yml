@@ -15,7 +15,7 @@ jobs:
   probe:
     if: github.repository == 'efddrsn/mtg-tracker' && github.ref == 'refs/heads/codex/mtg-whatsapp-agent'
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 38
     steps:
       - uses: actions/checkout@v4
       - name: Assume AWS role for bounded probe
@@ -27,9 +27,10 @@ jobs:
           role-duration-seconds: 3600
           mask-aws-account-id: true
       - name: Validate scripts
-        run: bash -n scripts/aws-liga-temporary-probe.sh scripts/aws-liga-probe-cleanup.sh
-      - name: Provision and test single temporary instance
-        timeout-minutes: 21
+        run: |
+          for f in scripts/aws-liga-temporary-probe.sh scripts/aws-liga-native-launch.sh scripts/aws-liga-probe-cleanup.sh; do bash -n "$f"; done
+      - name: Run native launch script and verify signed report
+        timeout-minutes: 24
         run: bash scripts/aws-liga-temporary-probe.sh
       - name: Delete temporary instance and verify absence
         if: always()
