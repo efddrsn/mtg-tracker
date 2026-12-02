@@ -21,7 +21,6 @@ jobs:
     timeout-minutes: 40
     env:
       RELAY_SELF_TEST: ${{ github.event_name == 'push' && !contains(github.event.head_commit.message, '[run aws liga artifact probe]') }}
-      AWS_LIGA_REPORT_PATH: ${{ runner.temp }}/aws-liga-report.json
     steps:
       - uses: actions/checkout@v4
       - name: Assume AWS role for bounded probe
@@ -41,6 +40,8 @@ jobs:
       - name: Run outbound artifact bridge
         timeout-minutes: 29
         uses: actions/github-script@v8
+        env:
+          AWS_LIGA_REPORT_PATH: ${{ runner.temp }}/aws-liga-report.json
         with:
           script: |
             const { pathToFileURL } = require('node:url')
