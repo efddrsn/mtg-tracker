@@ -143,6 +143,8 @@ function readVariant($, el, parent) {
     condition: conditions.get(folded(rawCondition)) ?? null,
     rawFinish,
     finish: variantFinish(rawFinish),
+    rawPriceText: price,
+    rawStockText: stockText,
     priceCents: priceIn(price),
     quantity: conflicting ? null : quantity,
     availability: conflicting ? 'unknown' : (soldOut || quantity === 0) ? 'out_of_stock'
@@ -383,7 +385,7 @@ export class LigaStorefrontConnector {
       // does not identify the price or stock of a purchasable variant.
       sourceVariantId: null, rawSet: null, setCode: null, collectorNumber: null,
       language: null, rawLanguage: null, condition: null, rawCondition: null,
-      finish: null, rawFinish: null, priceCents: null, quantity: null,
+      finish: null, rawFinish: null, rawPriceText: null, rawStockText: null, priceCents: null, quantity: null,
       availability: 'unknown', sourceUrl: raw.sourceUrl,
     }];
     return variants.filter((variant) => offerUrl(variant.sourceUrl, base)).map((variant) => {

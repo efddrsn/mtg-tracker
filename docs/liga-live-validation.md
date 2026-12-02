@@ -60,7 +60,7 @@ Implementação independente: `node server/shopping/liga-local-browser.mjs cardt
 
 ## Teste na infraestrutura final
 
-`SHOPPING_LIGA_HOST_PROBE=1` executa uma amostra única por vitrine no serviço Railway existente, usando Chromium normal headless e o mesmo egress do futuro coletor. Começa na listagem pública, consulta no máximo uma página de produto por loja, valida a captura em SQLite temporário sem publicar, para imediatamente em bloqueio/desafio e grava resultado no volume. Sem proxy, evasão, ou necessidade do computador do usuário. O marcador persistente impede repetição em redeploy. A ativação é explícita e o teste não cria outro serviço. Uma amostra bem-sucedida não equivale a cobertura integral. Nenhum resultado presumido antes dos logs.
+`SHOPPING_LIGA_HOST_PROBE=1` executa uma amostra única por vitrine no serviço Railway existente, com Chromium headless e o mesmo egress do futuro coletor. Começa na listagem pública, consulta no máximo uma página de produto por loja, usa SQLite temporário para validar a captura, para em bloqueio ou desafio e grava o relatório no volume. O marcador persistente impede repetição em redeploy. A ativação é explícita e usa o mesmo serviço.
 
 ## Teste externo em VPS brasileira
 
@@ -72,4 +72,12 @@ O mesmo teste está disponível como imagem independente `Dockerfile.liga-probe`
     cd mtg-tracker
     bash scripts/run-liga-vps-probe.sh ./liga-probe-results brazil-vps
 
-Resultado em `liga-probe-results/liga-host-probe-v1.json`; código 2 se nenhum produto confirmado ou teste incompleto. A marca de tentativa persistente impede repetição após um bloqueio. O relatório não contém cookies, credenciais, HTML de desafio, nem dados de comprador. Nenhuma oferta é publicada. A etiqueta de ambiente identifica a execução e não certifica a região do IP: confirme a localização real no painel do provedor. Se houver uma amostra válida, validar estabilidade e cobertura antes de conectar a ingestão já existente. Sem parceria com lojista. Se houver bloqueio, não insistir nem mudar identidade para contorná-lo. Ainda não há VPS brasileira provisionada.
+Resultado em `liga-probe-results/liga-host-probe-v1.json`. A marca de tentativa persistente impede repetição após um bloqueio. A etiqueta de ambiente identifica a execução. Confirme a região da instância no painel do provedor.
+
+## Critério de aceite para as cinco lojas prioritárias
+
+O teste requer resultado para as cinco lojas e pelo menos três amostras compráveis. Uma amostra registra carta, variante, URL, horário, texto de preço/estoque exibido pela loja e valores normalizados. O coletor importa a observação em SQLite temporário, consulta a carta com `/buscar` e confere se `/comprar` aloca uma unidade dentro do estoque observado, ao preço correto e com link da loja. Usa o modo de comandos da prévia e transporte simulado. A coleta encerra a visita à loja quando identifica um bloqueio, e uma variante sem quantidade explícita não qualifica.
+
+O relatório inclui bloqueios e resultados inconclusivos. O comando retorna código 2 se a maioria não for comprovada. A amostra cobre um produto por loja e o catálogo de produção não recebe dados. Sincronização integral e estabilidade exigem validação própria.
+
+O preflight confirmou OIDC, Ubuntu 24.04 e o plano Lightsail de US$ 12/mês em São Paulo ([run 46774608997](https://github.com/efddrsn/mtg-tracker/actions/runs/46774608997)). A primeira tentativa de retorno autenticado iniciou e removeu a instância, mas terminou sem evidência das lojas ([run 46787739431](https://github.com/efddrsn/mtg-tracker/actions/runs/46787739431)). O fluxo seguinte fixa o commit da coleta, registra a etapa de execução, usa HTTPS para o relatório e preserva o resultado no GitHub Actions mesmo quando a cobertura fica abaixo de 3/5.

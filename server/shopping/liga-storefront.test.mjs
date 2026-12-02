@@ -44,6 +44,7 @@ describe('LigaStorefrontConnector', () => {
         sourceVariantId: 'variant-7', sourceCardId: 'sample', setCode: 'cmm', collectorNumber: '396',
         rawSet: 'Commander Masters', language: 'en', rawLanguage: 'Inglês', condition: 'NM', finish: 'etched',
         priceCents: 3059, quantity: 2, availability: 'in_stock', sourceUrl: `${loja.baseUrl}?view=ecom/item&refid=sample#variant-7`,
+        rawPriceText: 'R$ 30,59', rawStockText: '2 unid.',
       },
       { language: 'pt', condition: 'LP', finish: 'nonfoil', priceCents: null, quantity: 0, availability: 'out_of_stock' },
       { rawLanguage: 'Français', language: 'fr', priceCents: 1000, quantity: null, availability: 'unknown' },

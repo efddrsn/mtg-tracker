@@ -17,7 +17,7 @@ function validateUrl(value,base){
  url.hash='';
  return {url,identity};
 }
-export function importLigaCapture(catalog,storeId,bytes,{url:source,name,observedAt,dryRun=false,now=Date.now}={}){
+export function importLigaCapture(catalog,storeId,bytes,{url:source,name,observedAt,dryRun=false,now=Date.now,includeObservations=false}={}){
  const store=catalog.getStore(storeId);
  if(!store?.enabled||store.platform!=='liga-storefront')throw new Error('Cadastre uma vitrine LigaMagic habilitada.');
  if(!(bytes instanceof Uint8Array)||!bytes.length||bytes.length>maxCaptureBytes)throw new Error('HTML de até 8 MiB.');
@@ -51,6 +51,10 @@ export function importLigaCapture(catalog,storeId,bytes,{url:source,name,observe
  try{
   catalog.stageCrawlPage(run.id,{listings:[raw],responseBytes:body.length,fetchedAt:new Date(at).toISOString()},offers,
    {terminal:true,sourceUrl:url.href,evidenceHash:createHash('sha256').update(body).digest('hex'),observedAt:new Date(at).toISOString()});
-  return catalog.finishCrawl(run.id,{status:'complete',errors:[],metrics});
+  const result=catalog.finishCrawl(run.id,{status:'complete',errors:[],metrics});
+  if(!includeObservations)return result;
+  return {...result,observations:offers.map(({sourceOfferKey,sourceVariantId,rawPriceText,rawStockText})=>({
+   sourceOfferKey,sourceVariantId,priceText:rawPriceText,stockText:rawStockText,
+  }))};
  }catch(e){catalog.finishCrawl(run.id,{status:'failed',errors:[e.message],metrics});throw e;}
 }

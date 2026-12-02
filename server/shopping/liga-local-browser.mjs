@@ -38,20 +38,49 @@ export function publicCatalogUrl(value,base){
 // Runs in browser; retain only public product rows and headings, not cookies,
 // account/cart DOM, forms, scripts or arbitrary document attributes.
 export function collectVisibleProduct(){
- const visible=el=>el.getClientRects().length>0&&getComputedStyle(el).visibility!=='hidden'&&getComputedStyle(el).display!=='none';
+ const visible=el=>el.checkVisibility({opacityProperty:true,visibilityProperty:true});
  const wrapper=document.createElement('div');
  const allowed=new Set(['class','title','alt','src','href','data-variant-id','data-offer-id','data-set','data-set-code','data-collector-number','data-language','data-condition','data-finish','data-availability','itemprop']);
- const clean=node=>{
-  const clone=node.cloneNode(true);
-  clone.querySelectorAll('script,style,iframe,object,embed,input,button,textarea,select,svg').forEach(el=>el.remove());
-  clone.querySelectorAll('form').forEach(el=>el.replaceWith(...el.childNodes));
-  for(const el of [clone,...clone.querySelectorAll('*')]){
-   for(const a of [...el.attributes])if(!allowed.has(a.name))el.removeAttribute(a.name);
-   if(el.hasAttribute('href')){
-    try{const u=new URL(el.getAttribute('href'),location.href);if(u.origin!==location.origin||u.searchParams.get('view')!=='ecom/item')el.removeAttribute('href');else{for(const k of [...u.searchParams.keys()])if(!['view','card','refid','tcg'].includes(k))u.searchParams.delete(k);el.setAttribute('href',u.href);}}catch{el.removeAttribute('href');}
+ const excluded='script,style,iframe,object,embed,input,button,textarea,select,svg';
+ const productParams=new Set(['view','card','refid','tcg']);
+ function cleanUrl(node,attribute){
+  const value=node.getAttribute(attribute);
+  if(value===null)return;
+  node.removeAttribute(attribute);
+  try{
+   const url=new URL(value,location.href);
+   if(url.protocol!=='https:'||url.username||url.password)return;
+   if(attribute==='href'){
+    if(url.origin!==location.origin||url.searchParams.get('view')!=='ecom/item')return;
+    for(const key of [...url.searchParams.keys()]){
+     if(!productParams.has(key))url.searchParams.delete(key);
+    }
+   }else{
+    url.search='';
+    url.hash='';
    }
-   if(el.hasAttribute('src')){
-    try{const u=new URL(el.getAttribute('src'),location.href);if(u.protocol!=='https:')el.removeAttribute('src');else{u.search='';u.hash='';el.setAttribute('src',u.href);}}catch{el.removeAttribute('src');}
+   node.setAttribute(attribute,url.href);
+  }catch{
+   // Invalid URLs carry no usable product evidence.
+  }
+ }
+ const clean=node=>{
+  const clone=node.matches('form')?document.createDocumentFragment():node.cloneNode(false);
+  if(clone instanceof Element){
+   for(const a of [...clone.attributes])if(!allowed.has(a.name))clone.removeAttribute(a.name);
+   cleanUrl(clone,'href');
+   cleanUrl(clone,'src');
+  }
+  for(const child of node.childNodes){
+   if(child.nodeType===Node.TEXT_NODE)clone.append(child.cloneNode());
+   if(!(child instanceof Element)||child.matches(excluded))continue;
+   const style=getComputedStyle(child);
+   const displayed=style.display==='contents'&&style.visibility==='visible'&&style.opacity!=='0';
+   if(visible(child)||displayed){
+    clone.append(clean(child));
+   }else if(clone instanceof Element&&child.matches('.title-mobile')&&child.textContent.trim().toLowerCase()==='estoque'){
+    // Some layouts hide the mobile heading while the stock value remains visible.
+    clone.classList.add('card-estoque');
    }
   }
   return clone;
@@ -59,7 +88,14 @@ export function collectVisibleProduct(){
  const titles=[...document.querySelectorAll('h1, .card-name, .card-title, [itemprop="name"]')].filter(visible);
  for(const el of titles)wrapper.append(clean(el));
  const rows=[...document.querySelectorAll('.table-cards-row, [data-variant-id]')].filter(el=>visible(el)&&!el.parentElement?.closest('.table-cards-row, [data-variant-id]'));
- for(const el of rows)wrapper.append(clean(el));
+ for(const el of rows){
+  const clone=clean(el);
+  if(el.tagName==='TR'){
+   const table=document.createElement('table');
+   table.createTBody().append(clone);
+   wrapper.append(table);
+  }else wrapper.append(clone);
+ }
  return {html:wrapper.outerHTML,names:titles.flatMap(el=>el.innerText.split(' / ')).map(s=>s.trim()).filter(Boolean),rows:rows.length,observedAt:new Date().toISOString()};
 }
 export function challengeText(text){return /just a moment|verify (?:that )?you are human|performing security verification|sorry, you have been blocked|access denied|verifique se voc[eê] [ée] human[oa]|verifica[çc][ãa]o de seguran[çc]a/i.test(text);}
