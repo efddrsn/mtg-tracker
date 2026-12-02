@@ -81,3 +81,15 @@ O teste requer resultado para as cinco lojas e pelo menos três amostras comprá
 O relatório inclui bloqueios e resultados inconclusivos. O comando retorna código 2 se a maioria não for comprovada. A amostra cobre um produto por loja e o catálogo de produção não recebe dados. Sincronização integral e estabilidade exigem validação própria.
 
 O preflight confirmou OIDC, Ubuntu 24.04 e o plano Lightsail de US$ 12/mês em São Paulo ([run 46774608997](https://github.com/efddrsn/mtg-tracker/actions/runs/46774608997)). A primeira tentativa de retorno autenticado iniciou e removeu a instância, mas terminou sem evidência das lojas ([run 46787739431](https://github.com/efddrsn/mtg-tracker/actions/runs/46787739431)). O fluxo seguinte fixa o commit da coleta, registra a etapa de execução, usa HTTPS para o relatório e preserva o resultado no GitHub Actions mesmo quando a cobertura fica abaixo de 3/5.
+
+Em 02/12/2026, o runner autenticou na AWS e iniciou a instância em São Paulo, mas a conexão TCP à porta 443 falhou antes de receber qualquer etapa da execução. A remoção foi verificada e o run não gerou relatório das vitrines ([run 46879648656](https://github.com/efddrsn/mtg-tracker/actions/runs/46879648656)). O próximo teste usa TLS mútuo, com certificados de curta duração e conexão restrita por certificado de cliente. Encerra a tentativa se não houver um sinal autenticado em três minutos.
+
+Em 02/12/2026, as cinco páginas iniciais retornaram HTTP 403 no ambiente Cloud. Os links de produto conhecidos do Sinete Arcano em CardTutor, Mox Vault e Epic One também retornaram 403. Essa execução confirmou o bloqueio de acesso do ambiente e não observou ofertas.
+
+| Loja | HTTP | `cf-mitigated` na página inicial | `cf-ray` |
+| --- | --- | --- | --- |
+| CardTutor | 403 | challenge | `a63a3e5efbe20bf0-ORD` |
+| Mox Vault | 403 | challenge | `a63a3e6139fb1d26-ORD` |
+| Epic One | 403 | ausente | `a63a3e63dcc21e7d-ORD` |
+| Bazar de Bagdá | 403 | challenge | `a63a3e663c9011fb-ORD` |
+| Bolsa do Infinito | 403 | challenge | `a63a3e68887bacb2-ORD` |

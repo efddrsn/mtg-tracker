@@ -18,6 +18,9 @@ status starting boot
 cat > "$dir/report-cert.pem" <<'CERTIFICATE'
 __RUN_TLS_CERT__
 CERTIFICATE
+cat > "$dir/report-client-cert.pem" <<'CLIENT_CERTIFICATE'
+__RUN_TLS_CLIENT_CERT__
+CLIENT_CERTIFICATE
 install -m 0400 -o nobody -g nogroup /dev/null "$dir/report-key.pem"
 cat > "$dir/report-key.pem" <<'PRIVATE_KEY'
 __RUN_TLS_KEY__
@@ -43,11 +46,22 @@ class Handler(BaseHTTPRequestHandler):
    self.wfile.write(data)
   except Exception:
    self.send_error(503)
-server=HTTPServer(("0.0.0.0",443),Handler)
 tls=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
 tls.load_cert_chain(d/"report-cert.pem",d/"report-key.pem")
-server.socket=tls.wrap_socket(server.socket,server_side=True)
-server.serve_forever()
+tls.load_verify_locations(cafile=d/"report-client-cert.pem")
+# The guest uses its own cert for its loopback startup check.
+tls.load_verify_locations(cafile=d/"report-cert.pem")
+tls.verify_mode=ssl.CERT_REQUIRED
+class ReportServer(HTTPServer):
+ def get_request(self):
+  request,address=super().get_request()
+  request.settimeout(2)
+  try:
+   return tls.wrap_socket(request,server_side=True),address
+  except OSError:
+   request.close()
+   raise
+ReportServer(("0.0.0.0",443),Handler).serve_forever()
 PY
 chmod 0644 "$dir/report-server.py"
 stage=report-server
@@ -56,10 +70,11 @@ systemd-run --quiet --unit=mtg-liga-report \
  --property=AmbientCapabilities=CAP_NET_BIND_SERVICE --property=NoNewPrivileges=yes \
  --property=PrivateTmp=yes --property=ProtectSystem=strict --property=ProtectHome=yes \
  /usr/bin/python3 "$dir/report-server.py"
-python3 - "$dir/report-cert.pem" <<'PY'
+python3 - "$dir/report-cert.pem" "$dir/report-key.pem" <<'PY'
 import socket, ssl, sys, time
 
 context = ssl.create_default_context(cafile=sys.argv[1])
+context.load_cert_chain(sys.argv[1],sys.argv[2])
 for attempt in range(15):
     try:
         with socket.create_connection(("127.0.0.1", 443), timeout=2) as connection:

@@ -8,18 +8,23 @@ trap 'rm -rf "$tmp"' EXIT
 umask 077
 aws lightsail get-bundles --output json | jq -e '[.bundles[]|select(.bundleId=="small_3_1" and .isActive==true)|.price]|length==1 and .[0]<=12' >/dev/null
 aws lightsail get-instances --output json | jq -e '[.instances[]|select(any(.tags[]?;.key=="Project" and .value=="mtg-liga-probe"))]|length==0' >/dev/null
-ip=$(curl -4 --noproxy '*' --fail --silent --show-error --max-time 15 https://checkip.amazonaws.com | tr -d '\n')
-python3 -c 'import ipaddress,sys;ip=ipaddress.ip_address(sys.argv[1]);assert ip.version==4 and ip.is_global' "$ip"
 [[ "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ ]]
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=liga-probe.invalid' \
  -addext 'subjectAltName=DNS:liga-probe.invalid' \
  -keyout "$tmp/report-key.pem" -out "$tmp/report-cert.pem" 2>"$tmp/openssl.log"
+openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=liga-probe-runner' \
+ -addext 'extendedKeyUsage=clientAuth' \
+ -keyout "$tmp/report-client-key.pem" -out "$tmp/report-client-cert.pem" 2>>"$tmp/openssl.log"
 python3 - "$tmp" "$GITHUB_SHA" <<'PY'
 import sys
 from pathlib import Path
 directory=Path(sys.argv[1])
 launch=Path("scripts/aws-liga-native-launch.sh").read_text()
-for marker,path in [("__RUN_TLS_CERT__","report-cert.pem"),("__RUN_TLS_KEY__","report-key.pem")]:
+for marker,path in [
+    ("__RUN_TLS_CERT__","report-cert.pem"),
+    ("__RUN_TLS_KEY__","report-key.pem"),
+    ("__RUN_TLS_CLIENT_CERT__","report-client-cert.pem"),
+]:
     assert launch.count(marker)==1
     launch=launch.replace(marker,(directory/path).read_text().strip())
 (directory/"launch.sh").write_text(launch.replace("__RUN_GIT_SHA__",sys.argv[2]))
@@ -40,17 +45,17 @@ for attempt in $(seq 1 30);do
 done
 [[ "$state" == running && -n "$host" ]]
 python3 -c 'import ipaddress,sys;ip=ipaddress.ip_address(sys.argv[1]);assert ip.version==4 and ip.is_global' "$host"
-aws lightsail put-instance-public-ports --instance-name "$name" --port-infos "[{\"fromPort\":443,\"toPort\":443,\"protocol\":\"tcp\",\"cidrs\":[\"$ip/32\"]}]" --output json >/dev/null
-echo "aws_liga_firewall_restricted"
-if aws lightsail get-instance-port-states --instance-name "$name" --output json >"$tmp/ports.json" 2>/dev/null &&
- jq -e --arg cidr "$ip/32" 'any(.portStates[]; .fromPort==443 and .toPort==443 and .protocol=="tcp" and .state=="open" and .cidrs==[$cidr])' "$tmp/ports.json" >/dev/null;then
- echo "aws_liga_firewall_verified"
-fi
+aws lightsail put-instance-public-ports --instance-name "$name" \
+ --port-infos '[{"fromPort":443,"toPort":443,"protocol":"tcp","cidrs":["0.0.0.0/0"]}]' \
+ --query 'operation.{type:operationType,status:status,errorCode:errorCode}' --output json
+echo "aws_liga_firewall_mtls_443_only"
 previous_stage=
 previous_error=
+connect_deadline=$((SECONDS + 3 * 60))
 report_deadline=$((SECONDS + 23 * 60))
 while ((SECONDS < report_deadline));do
  if curl -4 -fsS --noproxy '*' --cacert "$tmp/report-cert.pem" \
+  --cert "$tmp/report-client-cert.pem" --key "$tmp/report-client-key.pem" \
   --resolve "liga-probe.invalid:443:$host" --connect-timeout 4 --max-time 6 \
   --max-filesize 65536 -o "$tmp/body" https://liga-probe.invalid/report 2>"$tmp/curl-error";then
   stage=$(jq -er '.stage | select(.=="starting" or .=="working" or .=="failed" or .=="complete")' "$tmp/body")
@@ -68,12 +73,14 @@ while ((SECONDS < report_deadline));do
    echo 'AWS_LIGA_REPORT_END'
    if [[ -n "${AWS_LIGA_REPORT_PATH:-}" ]];then cp "$tmp/report.json" "$AWS_LIGA_REPORT_PATH";fi
    if ! jq -e '
-    def positive_integer: type=="number" and .>0 and floor==.;
+    def positive_integer: if type=="number" then .>0 and floor==. else false end;
+    def nonempty_string: type=="string" and length>0;
     def valid_offer:
       (.offer.priceCents|positive_integer) and (.offer.quantity|positive_integer)
       and .offer.currency=="BRL" and .offer.availability=="in_stock"
-      and (.offer.url|strings|startswith("https://")) and (.observedAt|strings|length>0)
-      and (.storefront.priceText|strings|length>0) and (.storefront.stockText|strings|length>0)
+      and (.offer.url|if type=="string" then startswith("https://") else false end)
+      and (.observedAt|nonempty_string)
+      and (.storefront.priceText|nonempty_string) and (.storefront.stockText|nonempty_string)
       and .purchase.requested==1 and .purchase.fulfilled==1 and .purchase.totalCents==.offer.priceCents;
     ([.results[]|select(.result=="verified_sample")]|length) as $verified
     | ([.results[].storeId]|sort)==["bazar-bagda","bolsa-infinito","cardtutor","epicone","moxvault"]
@@ -93,6 +100,10 @@ while ((SECONDS < report_deadline));do
    echo "aws_liga_report_transport $poll_error"
    previous_error="$poll_error"
   fi
+ fi
+ if [[ -z "$previous_stage" ]] && ((SECONDS >= connect_deadline));then
+  echo "::error::No authenticated startup stage within three minutes"
+  exit 1
  fi
  sleep 10
 done
