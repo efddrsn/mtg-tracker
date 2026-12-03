@@ -1,0 +1,62 @@
+name: AWS LigaMagic outbound report probe
+on:
+  push:
+    branches: [codex/mtg-whatsapp-agent]
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: aws-liga-temporary-probe
+  cancel-in-progress: false
+jobs:
+  probe:
+    if: >-
+      github.repository == 'efddrsn/mtg-tracker' &&
+      github.ref == 'refs/heads/codex/mtg-whatsapp-agent' &&
+      (github.event_name == 'workflow_dispatch' ||
+       contains(github.event.head_commit.message, '[run aws liga artifact probe]') ||
+       contains(github.event.head_commit.message, '[test aws liga artifact bridge]'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      RELAY_SELF_TEST: ${{ github.event_name == 'push' && !contains(github.event.head_commit.message, '[run aws liga artifact probe]') }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Assume AWS role for bounded probe
+        if: env.RELAY_SELF_TEST == 'false'
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: sa-east-1
+          role-session-name: liga-outbound-probe
+          role-duration-seconds: 3600
+          mask-aws-account-id: true
+      - name: Validate the outbound relay
+        run: |
+          bash -n scripts/aws-liga-artifact-launch.sh
+          node --check scripts/aws-liga-artifact-relay.mjs
+          python3 -m py_compile scripts/aws-liga-artifact-guest.py
+      - name: Run outbound artifact bridge
+        timeout-minutes: 29
+        uses: actions/github-script@v8
+        env:
+          AWS_LIGA_REPORT_PATH: ${{ runner.temp }}/aws-liga-report.json
+          AWS_LIGA_BLUEPRINT: ${{ contains(github.event.head_commit.message, '[lightsail al2023]') && 'amazon_linux_2023' || 'ubuntu_24_04' }}
+        with:
+          script: |
+            const { pathToFileURL } = require('node:url')
+            const scriptUrl = pathToFileURL(process.env.GITHUB_WORKSPACE + '/scripts/aws-liga-artifact-relay.mjs')
+            const { runBridge } = await import(scriptUrl.href)
+            await runBridge(core, { selfTest: process.env.RELAY_SELF_TEST === 'true' })
+      - name: Delete temporary instance and verify absence
+        if: always() && env.RELAY_SELF_TEST == 'false'
+        timeout-minutes: 7
+        run: bash scripts/aws-liga-probe-cleanup.sh
+      - name: Preserve authenticated observations
+        if: always() && env.RELAY_SELF_TEST == 'false'
+        uses: actions/upload-artifact@v4
+        with:
+          name: aws-liga-outbound-report
+          path: ${{ runner.temp }}/aws-liga-report.json
+          if-no-files-found: ignore

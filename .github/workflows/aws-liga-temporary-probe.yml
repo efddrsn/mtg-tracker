@@ -1,0 +1,48 @@
+name: AWS LigaMagic temporary Sao Paulo probe
+on:
+  push:
+    branches: [codex/mtg-whatsapp-agent]
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: aws-liga-temporary-probe
+  cancel-in-progress: false
+jobs:
+  probe:
+    if: >-
+      github.repository == 'efddrsn/mtg-tracker' &&
+      github.ref == 'refs/heads/codex/mtg-whatsapp-agent' &&
+      (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[run aws liga probe]'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Assume AWS role for bounded probe
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: sa-east-1
+          role-session-name: liga-temporary-probe
+          role-duration-seconds: 3600
+          mask-aws-account-id: true
+      - name: Validate scripts
+        run: |
+          for f in scripts/aws-liga-temporary-probe.sh scripts/aws-liga-native-launch.sh scripts/aws-liga-probe-cleanup.sh; do bash -n "$f"; done
+      - name: Run native launch script and verify authenticated report
+        timeout-minutes: 28
+        env:
+          AWS_LIGA_REPORT_PATH: ${{ runner.temp }}/aws-liga-report.json
+        run: bash scripts/aws-liga-temporary-probe.sh
+      - name: Delete temporary instance and verify absence
+        if: always()
+        timeout-minutes: 7
+        run: bash scripts/aws-liga-probe-cleanup.sh
+      - name: Preserve authenticated observations
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aws-liga-report
+          path: ${{ runner.temp }}/aws-liga-report.json
+          if-no-files-found: ignore

@@ -13,9 +13,11 @@
     "test": "vitest run",
     "test:recommendations:live": "node scripts/evaluate-recommendations.mjs",
     "preview": "vite preview",
-    "start": "node server.mjs"
+    "start": "node server.mjs",
+    "shopping:preview": "node server/shopping/preview-server.mjs"
   },
   "dependencies": {
+    "cheerio": "1.2.0",
     "playwright": "^1.64.1",
     "react": "^19.2.6",
     "react-dom": "^19.2.6",

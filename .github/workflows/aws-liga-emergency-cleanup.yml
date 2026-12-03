@@ -1,0 +1,43 @@
+name: AWS temporary probe emergency cleanup
+on:
+  push:
+    branches: [codex/mtg-whatsapp-agent]
+    paths:
+      - '.github/workflows/aws-liga-emergency-cleanup.yml'
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  cleanup:
+    if: github.repository == 'efddrsn/mtg-tracker' && github.ref == 'refs/heads/codex/mtg-whatsapp-agent'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: sa-east-1
+          role-session-name: liga-emergency-cleanup
+          role-duration-seconds: 900
+          mask-aws-account-id: true
+      - name: Verify and delete only the exact tagged temporary probe
+        env:
+          AWS_PAGER: ''
+        run: |
+          set -euo pipefail
+          name=mtg-liga-probe-46777091837-2
+          aws lightsail get-instances --output json > /tmp/instances.json
+          count=$(jq --arg name "$name" '[.instances[] | select(.name==$name)]|length' /tmp/instances.json)
+          if [ "$count" = 0 ]; then echo "cleanup_verified_absent $name"; exit 0; fi
+          jq -e --arg name "$name" '.instances[] | select(.name==$name) | any(.tags[]?;.key=="Project" and .value=="mtg-liga-probe")' /tmp/instances.json >/dev/null
+          aws lightsail delete-instance --instance-name "$name" --query 'operations[].{type:operationType,status:status}' --output json
+          for i in $(seq 1 25); do
+            aws lightsail get-instances --output json > /tmp/instances.json
+            if jq -e --arg name "$name" 'all(.instances[];.name!=$name)' /tmp/instances.json >/dev/null; then
+              echo "cleanup_verified_absent $name"
+              exit 0
+            fi
+            sleep 8
+          done
+          echo "::error::Temporary instance still visible after deletion"
+          exit 1

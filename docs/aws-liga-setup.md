@@ -1,0 +1,5 @@
+# AWS Lightsail setup (São Paulo)
+
+The only prerequisite is an authenticated AWS CloudShell session with permission to create the OIDC provider and IAM role. Bootstrap creates no paid resources, no access keys and grants no administrator permissions. The role trusts only the named GitHub repository branch (legacy or immutable subject) and limits Lightsail operations to sa-east-1. Only project-tagged instances can be accessed or deleted by this role; creation requires the same request tag. The policy does not impose a hard AWS spend limit or count limit. Use only short diagnostic jobs, inspect regional bundle pricing before launch, and confirm deletion at the end. No reusable SSH keys or credentials in GitHub. Public repo: never publish credentials. To revoke access, delete the role inline policy and role; do not delete an OIDC provider shared by other workflows.
+
+After bootstrap return only the role ARN. Do not send AWS console passwords, access keys, session tokens or private SSH keys. No instance is provisioned until the role is connected and the regional price and resource availability are verified.

@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Teste do agente de compras · MTG Tracker</title>
+  <link rel="stylesheet" href="/preview.css">
+  <script src="/preview.js" defer></script>
+</head>
+<body>
+  <main class="workspace">
+    <header class="page-header">
+      <p class="product-name">MTG Tracker</p>
+      <h1>Teste do agente de compras</h1>
+      <p id="mode-banner" class="mode-banner" role="status">Carregando o ambiente de teste…</p>
+    </header>
+
+    <div class="layout">
+      <section class="panel chat" aria-labelledby="chat-title">
+        <header class="panel-heading chat-heading">
+          <h2 id="chat-title">Conversa</h2>
+          <nav class="shortcuts" aria-label="Comandos de teste">
+            <button type="button" class="quiet" data-command="carregar exemplo" disabled>Carregar exemplo</button>
+            <button type="button" class="quiet" data-command="/comprar" disabled>Buscar ofertas</button>
+            <button type="button" class="quiet" data-command="/limpar" disabled>Reiniciar lista</button>
+          </nav>
+        </header>
+
+        <ol id="transcript" class="transcript" role="log" aria-relevant="additions" aria-label="Mensagens da conversa" tabindex="0">
+          <li class="message message-agent">
+            <span class="message-label">Agente</span>
+            <div class="bubble">
+              <p>Envie uma lista de cartas, uma carta por linha, ou anexe um arquivo TXT.</p>
+            </div>
+          </li>
+        </ol>
+
+        <form id="composer" class="composer">
+          <label for="message">Mensagem ou lista de cartas</label>
+          <textarea id="message" name="message" rows="3" maxlength="65536" placeholder="2 Sol Ring&#10;1 Lightning Bolt" disabled></textarea>
+          <div class="composer-actions">
+            <input id="attachment" name="attachment" type="file" accept=".txt,text/plain" disabled>
+            <label for="attachment" class="file-picker">Anexar TXT</label>
+            <span id="attachment-name" class="attachment-name"></span>
+            <button id="remove-attachment" type="button" class="quiet remove-attachment" hidden>Remover anexo</button>
+            <button id="send" type="submit" class="primary send" disabled>Enviar</button>
+          </div>
+          <div class="feedback-row">
+            <p id="feedback" class="feedback" role="status"></p>
+            <button id="retry" class="quiet" type="button" hidden>Tentar de novo</button>
+          </div>
+        </form>
+      </section>
+
+      <aside class="panel sidebar" aria-label="Detalhes da sessão">
+        <div class="panel-heading">
+          <h2>Lista da sessão</h2>
+          <p id="list-count" class="secondary"></p>
+        </div>
+        <p id="empty-list" class="empty-list">Aguardando conexão…</p>
+        <ul id="list-items" class="list-items" aria-label="Cartas da lista"></ul>
+        <details id="scope-panel" class="scope" open>
+          <summary>Lojas <span id="scope-current" class="scope-current"></span></summary>
+          <form id="scope-form">
+            <fieldset id="scope-options" disabled>
+              <legend class="visually-hidden">Lojas consultadas</legend>
+              <div id="store-items" class="stores"></div>
+              <div class="scope-actions">
+                <button type="button" id="all-stores" class="quiet">Todas as lojas</button>
+                <button type="submit" class="quiet">Aplicar seleção</button>
+              </div>
+            </fieldset>
+          </form>
+        </details>
+      </aside>
+    </div>
+  </main>
+</body>
+</html>

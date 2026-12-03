@@ -63,6 +63,8 @@ not out of stock. Lookup now tries session-preserving HTTP (cookies across redir
 HTTPS proxy support), then browser-compatible TLS/HTTP2 using curl_cffi,
 then Chromium rendering, then optional Firecrawl. Parsed
 stock remains unknown when none succeeds; there is no guaranteed CAPTCHA bypass.
+
+The shopping agent has a [temporary browser preview and channel adapter guide](docs/shopping-preview.md).
 The method used is shown with each result. The CSV separates the requested printing
 from the cheapest available offer; exact-printing equivalence is not guaranteed.
 
