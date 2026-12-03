@@ -88,4 +88,7 @@ export const catalogMigrations = [
   UPDATE catalog_crawl_runs SET evidence_kind='merchant_export' WHERE source='merchant_export';
   UPDATE catalog_offers SET evidence_kind='merchant_export' WHERE source='merchant_export';
   `,
+  `
+  CREATE INDEX catalog_offer_store_source ON catalog_offers(store_id, source);
+  `,
 ];

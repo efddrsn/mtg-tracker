@@ -222,14 +222,21 @@ export function openCatalog(databasePath, { now = () => new Date() } = {}) {
     });
   }
 
-  function searchOffers(items, { storeIds = null } = {}) {
-    if (!Array.isArray(items) || items.length === 0 || storeIds?.length === 0) return [];
-    const args = Array.isArray(storeIds) ? [JSON.stringify(storeIds)] : ['null'];
-    const search = db.prepare(`SELECT offer.*, store.name AS store_name, store.policy, card.image_url,
+  const unresolvedOfferStores = db.prepare(`SELECT store.id FROM catalog_stores store
+    WHERE store.last_complete_run IS NULL AND (? IS NULL OR store.id IN (SELECT value FROM json_each(?)))
+    AND EXISTS (SELECT 1 FROM catalog_offers WHERE store_id = store.id AND source = 'merchant_export')
+    AND EXISTS (SELECT 1 FROM catalog_offers WHERE store_id = store.id AND source = 'http')`);
+  function listUnresolvedOfferStoreIds(storeIds) {
+    const scope = Array.isArray(storeIds) ? JSON.stringify(storeIds) : null;
+    return unresolvedOfferStores.all(scope, scope).map(({ id }) => id);
+  }
+
+  const search = db.prepare(`SELECT offer.*, store.name AS store_name, store.policy, card.image_url,
       card.set_code AS matched_set_code, card.collector_number AS matched_collector_number
       FROM catalog_offers offer JOIN catalog_stores store ON store.id = offer.store_id
       LEFT JOIN catalog_cards card ON card.scryfall_id = offer.scryfall_id
-      WHERE store.enabled = 1 AND (json_type(?) = 'null' OR store.id IN (SELECT value FROM json_each(?)))
+      WHERE store.enabled = 1 AND (? IS NULL OR offer.store_id IN (SELECT value FROM json_each(?)))
+      AND offer.store_id NOT IN (SELECT value FROM json_each(?))
       AND (store.last_complete_run IS NULL OR offer.source = 'http')
       AND ((? IS NOT NULL AND offer.scryfall_id = ?)
         OR (? IS NULL AND ((? IS NOT NULL AND offer.oracle_id = ?) OR
@@ -238,6 +245,11 @@ export function openCatalog(databasePath, { now = () => new Date() } = {}) {
       AND (? IS NULL OR coalesce(offer.collector_number, card.collector_number) = ?)
       AND (? IS NULL OR offer.language = ?) AND (? IS NULL OR offer.condition = ?) AND (? IS NULL OR offer.finish = ?)
       ORDER BY offer.store_id, offer.source_offer_key`);
+
+  function searchOffers(items, { storeIds = null } = {}) {
+    if (!Array.isArray(items) || items.length === 0 || storeIds?.length === 0) return [];
+    const scope = Array.isArray(storeIds) ? JSON.stringify(storeIds) : null;
+    const unresolvedIds = JSON.stringify(listUnresolvedOfferStoreIds(storeIds));
     const included = new Map();
     const time = timestamp();
     for (const item of items) {
@@ -250,7 +262,7 @@ export function openCatalog(databasePath, { now = () => new Date() } = {}) {
       const name = catalogKey(item.name ?? item.rawName);
       const printing = item.scryfallId || null;
       const oracle = item.oracleId || null;
-      for (const row of search.all(args[0], args[0], printing, printing, printing, oracle, oracle, name, oracle,
+      for (const row of search.all(scope, scope, unresolvedIds, printing, printing, printing, oracle, oracle, name, oracle,
         set, set, set, number, number, language, language, condition, condition, finish, finish)) {
         if (!included.has(row.id)) included.set(row.id, formatOffer(row, time));
       }
@@ -258,7 +270,7 @@ export function openCatalog(databasePath, { now = () => new Date() } = {}) {
     return [...included.values()].sort((left, right) => left.id.localeCompare(right.id));
   }
 
-  return { upsertStore, getStore, listStores, resolveCards, searchOffers, putCards, beginCardImport,
+  return { upsertStore, getStore, listStores, listUnresolvedOfferStoreIds, resolveCards, searchOffers, putCards, beginCardImport,
     stageCards, finishCardImport, cancelCardImport, close: () => db.close(),
     ...catalogRuns({ db, transaction, timestamp, getStore, matchOffer, catalogKey }) };
 }

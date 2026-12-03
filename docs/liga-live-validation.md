@@ -108,6 +108,10 @@ O coletor executou até o fim em Amazon Linux 2023, e o GitHub autenticou e publ
 
 Para retomar a validação, são necessárias duas fontes autorizadas que permitam consultar preço e quantidade por variante de forma recorrente. O projeto já suporta importação de exportações autorizadas e captura autenticada de páginas públicas acessíveis. Uma captura pontual permite testar a ingestão. A evidência de produção exige verificar a atualização recorrente e a exclusão de ofertas quando a fonte deixa de confirmar seus dados.
 
+O relatório **Estoque** fica em **Gerenciais → Relatórios** no painel do lojista. O formato ainda precisa ser confirmado com um arquivo autorizado da loja, inclusive se traz preço de venda, quantidade, identificação da variante, link e data de observação. Um TSV genérico de importação ou um arquivo de pedidos não substitui um relatório atual de ofertas. [Procedimento de exportação](https://runebi.com/guias/dados-da-ligamagic)
+
+O catálogo recusa publicações parciais que sobreponham dados da vitrine e exportações do lojista sem reconciliação de SKUs. Bases antigas com as duas fontes ficam fora da busca até uma coleta HTTP integral validada assumir a fonte de estoque da loja. Planos salvos que usam estoque misturado ou exportações substituídas precisam ser recalculados. Os registros anteriores continuam disponíveis para auditoria.
+
 Em 02/12/2026, as cinco páginas iniciais retornaram HTTP 403 no ambiente Cloud. Os links de produto conhecidos do Sinete Arcano em CardTutor, Mox Vault e Epic One também retornaram 403. Essa execução confirmou o bloqueio de acesso do ambiente e não observou ofertas.
 
 | Loja | HTTP | `cf-mitigated` na página inicial | `cf-ray` |

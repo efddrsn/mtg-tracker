@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 
 const leaseMs = 5 * 60_000;
 const addMilliseconds = (time, millis) => new Date(Date.parse(time) + millis).toISOString();
+const incompatibleOfferSources = 'Resolva a identidade dos SKUs da exportação antes de combinar fontes.';
 
 function formatRun(row) {
   return { id: row.id, storeId: row.store_id, type: row.type, source: row.evidence_kind === 'browser_capture' ? 'browser_capture' : row.source, evidenceKind: row.evidence_kind, status: row.status, dryRun: Boolean(row.dry_run),
@@ -13,6 +14,7 @@ function formatRun(row) {
 
 export function catalogRuns({ db, transaction, timestamp, getStore, matchOffer, catalogKey }) {
   const readRun = db.prepare('SELECT * FROM catalog_crawl_runs WHERE id=?');
+  const findOfferSource = db.prepare('SELECT 1 FROM catalog_offers WHERE store_id=? AND source=? LIMIT 1');
   const getCrawlRun = (id) => {
     const row = readRun.get(id);
     return row ? formatRun(row) : null;
@@ -34,15 +36,19 @@ export function catalogRuns({ db, transaction, timestamp, getStore, matchOffer, 
       if (!store?.enabled) throw new Error('Loja indisponível ou desabilitada para coleta.');
       if (evidenceKind === 'browser_capture') {
         if (store.platform !== 'liga-storefront') throw new Error('Captura disponível apenas para vitrines LigaMagic.');
-        if (!store.lastCompleteRun && db.prepare("SELECT 1 FROM catalog_offers WHERE store_id=? AND source='merchant_export' LIMIT 1").get(storeId)) throw new Error('Resolva a identidade dos SKUs da exportação antes de combinar fontes.');
+        if (!store.lastCompleteRun && findOfferSource.get(storeId, 'merchant_export')) throw new Error(incompatibleOfferSources);
       } else if (source === 'merchant_export') {
         if (store.lastCompleteRun) throw new Error('A loja já tem uma coleta completa ativa. Combine a identidade dos SKUs antes de importar outra fonte.');
+        if (findOfferSource.get(storeId, 'http')) throw new Error(incompatibleOfferSources);
       } else {
         if (store.accessStatus === 'blocked') throw new Error('A coleta está bloqueada. Uma retomada manual precisa confirmar o acesso.');
         if (store.pauseUntil && store.pauseUntil > time) throw new Error(`Coleta pausada até ${store.pauseUntil}.`);
         if (type === 'full' && !store.lastProbeRun) throw new Error('Execute primeiro uma amostra de paginação e qualidade bem-sucedida.');
         if (type === 'selective' && (store.crawlPolicy.selectiveVerified !== true || (!store.lastCompleteRun && store.crawlPolicy.selectiveBootstrap !== true))) {
           throw new Error('A coleta seletiva requer uma coleta completa e validação da busca da loja.');
+        }
+        if (type === 'selective' && !store.lastCompleteRun && findOfferSource.get(storeId, 'merchant_export')) {
+          throw new Error(incompatibleOfferSources);
         }
       }
       db.prepare(`UPDATE catalog_crawl_runs SET status='partial', finished_at=?, lease_until=NULL,

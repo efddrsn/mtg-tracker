@@ -201,7 +201,14 @@ export function createShoppingAgent({ catalog, sessions, model, transport, refre
     const plan = state.plan;
     if (!plan || plan.revision !== state.revision || plan.planId !== args.plan_id)
       throw new Error('O plano mudou. Otimize a lista atual antes de enviar.');
-    const strict = strictStores(catalog, plan.groups.map(({ storeId }) => storeId));
+    const storeIds = plan.groups.map(({ storeId }) => storeId);
+    const unresolved = catalog.listUnresolvedOfferStoreIds?.(storeIds);
+    const superseded = plan.groups.some(({ storeId, allocations }) =>
+      allocations.some(({ offer }) => offer.source === 'merchant_export') && catalog.getStore?.(storeId)?.lastCompleteRun);
+    if (unresolved?.length || superseded) {
+      throw new Error('O estoque deste plano precisa de nova verificação. Use /comprar para recalcular.');
+    }
+    const strict = strictStores(catalog, storeIds);
     if (strict.size) {
       const currentTime = now();
       const current = new Map(catalog.searchOffers(state.items, { storeIds: [...strict.keys()] }).map(offer => [offer.id, offer]));

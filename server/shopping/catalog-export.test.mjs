@@ -1,6 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { importMerchantOffers } from './catalog-export.mjs';
 import { openCatalog } from './catalog.mjs';
+import { importLigaCapture } from './liga-capture.mjs';
+import { createShoppingAgent } from './agent.mjs';
+import { createMockTransport } from './mock-transport.mjs';
+import { createPreviewModel } from './preview-model.mjs';
+import { openSessions } from './sessions.mjs';
 
 const now = () => Date.parse('2026-11-29T14:00:00Z');
 const header = ['sku', 'nome', 'edicao', 'numero', 'idioma', 'condicao', 'acabamento',
@@ -13,6 +22,17 @@ function sheet(offers, delimiter = ',') {
   const value = (cell) => cell.includes(delimiter) || /[\r\n"]/.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell;
   return Buffer.from('\uFEFF' + [header, ...offers.map((offer) => header.map((key) => ({ ...defaultOffer, ...offer })[key]))]
     .map((row) => row.map(value).join(delimiter)).join('\r\n'));
+}
+
+function publishHttpBaseline(catalog) {
+  const probe = catalog.beginCrawl('retail', 'probe', true, 'test');
+  catalog.finishCrawl(probe.id, { status: 'complete', errors: [], metrics: {} });
+  const full = catalog.beginCrawl('retail', 'full', false, 'test');
+  catalog.stageCrawlPage(full.id, { listings: [{}] }, [{ sourceOfferKey: 'new-http-key', sourceCardId: '1',
+    rawName: 'Anel Solar', rawSet: null, setCode: null, collectorNumber: null, language: null, rawLanguage: null,
+    condition: null, rawCondition: null, finish: null, currency: 'BRL', priceCents: 1000, quantity: 2,
+    availability: 'in_stock', sourceUrl: defaultOffer.url }], { terminal: true });
+  catalog.finishCrawl(full.id, { status: 'complete', errors: [], metrics: {} });
 }
 
 describe('authorized merchant offer export', () => {
@@ -86,18 +106,96 @@ describe('authorized merchant offer export', () => {
     expect(catalog.getStore('retail')).toMatchObject({ accessStatus: 'blocked', nextCrawlAt: null, lastCompleteRun: null });
   });
 
+  it('rejects an export when browser capture has already published the same inventory', () => {
+    const html = Buffer.from(`<h1>${defaultOffer.nome}</h1>
+      <div class="table-cards-row" data-variant-id="store-1">
+        <div class="card-estoque">2 unid.</div><div class="card-preco">R$ 12,50</div>
+      </div>`);
+    const capture = { url: defaultOffer.url, name: defaultOffer.nome, observedAt: '2026-11-29T13:00:00Z', now };
+    importLigaCapture(catalog, 'retail', html, capture);
+    const bytes = sheet([{ preco_brl: '12,50' }]);
+    expect(() => importMerchantOffers(catalog, 'retail', bytes, { dryRun: true, now })).toThrow(/identidade dos SKUs/);
+    expect(() => importMerchantOffers(catalog, 'retail', bytes, { now })).toThrow(/identidade dos SKUs/);
+    expect(offersNamed(catalog)).toMatchObject([{ evidenceKind: 'browser_capture', priceCents: 1250, quantity: 2 }]);
+  });
+
+  it('rejects partial HTTP publication while merchant export is authoritative', () => {
+    catalog.upsertStore({ id: 'retail', name: 'Loja autorizada', baseUrl: 'https://retail.example/',
+      crawlPolicy: { selectiveVerified: true, selectiveBootstrap: true } });
+    importMerchantOffers(catalog, 'retail', sheet([{}]), { now });
+    expect(() => catalog.beginCrawl('retail', 'selective', false, 'test')).toThrow(/identidade dos SKUs/);
+    expect(offersNamed(catalog)).toMatchObject([{ evidenceKind: 'merchant_export', quantity: 2 }]);
+  });
+
   it('serves a validated HTTP baseline without doubling inventory from the earlier export', () => {
     const bytes = sheet([{ }]);
     importMerchantOffers(catalog, 'retail', bytes, { now });
-    const probe = catalog.beginCrawl('retail', 'probe', true, 'test');
-    catalog.finishCrawl(probe.id, { status: 'complete', errors: [], metrics: {} });
-    const full = catalog.beginCrawl('retail', 'full', false, 'test');
-    catalog.stageCrawlPage(full.id, { listings: [{}] }, [{ sourceOfferKey: 'new-http-key', sourceCardId: '1',
-      rawName: 'Anel Solar', rawSet: null, setCode: null, collectorNumber: null, language: null, rawLanguage: null,
-      condition: null, rawCondition: null, finish: null, currency: 'BRL', priceCents: 1000, quantity: 2,
-      availability: 'in_stock', sourceUrl: defaultOffer.url }], { terminal: true });
-    catalog.finishCrawl(full.id, { status: 'complete', errors: [], metrics: {} });
+    publishHttpBaseline(catalog);
     expect(offersNamed(catalog)).toMatchObject([{ source: 'http', sourceOfferKey: 'new-http-key', quantity: 2 }]);
     expect(() => importMerchantOffers(catalog, 'retail', bytes, { now })).toThrow(/coleta completa ativa/);
   });
+});
+
+it('withholds persisted mixed offers and guards saved export plans across the HTTP transition', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'mixed-catalog-'));
+  const path = join(dataDir, 'catalog.sqlite');
+  const items = [{ name: defaultOffer.nome }];
+  const sessions = openSessions(':memory:', { now });
+  const transport = createMockTransport();
+  const request = (messageId, text) => ({ conversation: 'buyer', messageId, text });
+  let catalog;
+  try {
+    catalog = openCatalog(path, { now });
+    catalog.upsertStore({ id: 'retail', name: 'Loja com estoque misturado', baseUrl: 'https://retail.example/' });
+    catalog.upsertStore({ id: 'other', name: 'Loja com estoque separado', baseUrl: 'https://other.example/' });
+    importMerchantOffers(catalog, 'retail', sheet([{}]), { now });
+    importMerchantOffers(catalog, 'other', sheet([{ url: 'https://other.example/product/card' }]), { now });
+
+    const buyer = createShoppingAgent({ catalog, sessions, transport, model: createPreviewModel({ mode: 'live' }), now });
+    await buyer.receive(request('add', '1 Anel Solar'));
+    await buyer.receive(request('scope', '/lojas retail'));
+    await buyer.receive(request('buy', '/comprar'));
+    const savedPlan = sessions.get('buyer').plan;
+    expect(savedPlan.groups[0].allocations[0].offer.source).toBe('merchant_export');
+    const resend = createShoppingAgent({ catalog, sessions, transport, now, model({ messages }) {
+      const last = messages.at(-1);
+      if (last.role === 'tool') {
+        return { role: 'assistant', content: JSON.parse(last.content).error ?? 'Plano enviado.' };
+      }
+      return { role: 'assistant', content: null, tool_calls: [{
+        id: 'resend', type: 'function',
+        function: { name: 'send_plan_summary', arguments: JSON.stringify({ plan_id: savedPlan.planId }) },
+      }] };
+    } });
+    await expect(resend.receive(request('initial', 'Reenvie o plano.'))).resolves.toMatchObject({ reply: 'Plano enviado.' });
+
+    const previousWriter = new DatabaseSync(path);
+    try {
+      // Reproduce inventory written before the source guard existed.
+      previousWriter.exec(`INSERT INTO catalog_offers (id, store_id, source_offer_key, name_key, raw_name,
+        price_cents, currency, quantity, availability, source_url, match_status, first_seen_at,
+        last_seen_at, last_verified_at, source, evidence_kind)
+        SELECT 'old-capture', store_id, 'new-http-key', name_key, raw_name, price_cents, currency,
+          quantity, availability, source_url, match_status, first_seen_at, last_seen_at, last_verified_at,
+          'http', 'browser_capture'
+        FROM catalog_offers WHERE store_id='retail' AND source='merchant_export'`);
+    } finally {
+      previousWriter.close();
+    }
+
+    expect(catalog.searchOffers(items, { storeIds: ['retail'] })).toEqual([]);
+    expect(catalog.searchOffers(items)).toMatchObject([{ storeId: 'other', source: 'merchant_export', quantity: 2 }]);
+    const recheckMessage = 'O estoque deste plano precisa de nova verificação. Use /comprar para recalcular.';
+    await expect(resend.receive(request('mixed', 'Reenvie o plano.'))).resolves.toMatchObject({ reply: recheckMessage });
+
+    publishHttpBaseline(catalog);
+    expect(catalog.searchOffers(items, { storeIds: ['retail'] })).toMatchObject([
+      { evidenceKind: 'direct_http', sourceOfferKey: 'new-http-key', quantity: 2 },
+    ]);
+    await expect(resend.receive(request('superseded', 'Reenvie o plano.'))).resolves.toMatchObject({ reply: recheckMessage });
+  } finally {
+    catalog?.close();
+    sessions.close();
+    rmSync(dataDir, { recursive: true, force: true });
+  }
 });
