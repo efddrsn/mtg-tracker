@@ -72,7 +72,7 @@ if (!command || ['-h', '--help', 'help'].includes(command)) {
     } else if (command === 'refresh-product') {
       const [id, handle] = args;
       const selected = connectors.get(catalog.getStore(id)?.platform);
-      if (!selected?.fetchSelectivePage || !handle || args.length !== 2) throw new Error(usage);
+      if (selected !== moxland || !handle || args.length !== 2) throw new Error(usage);
       const result = await runCatalogCrawl(catalog, selected, id, { ...crawlOptions, type: 'selective', query: handle, dryRun: false });
       if (result.status !== 'complete') process.exitCode = 2;
     } else if (command === 'resume') {

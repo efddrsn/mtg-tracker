@@ -92,6 +92,8 @@ O teste do canal entre processos do runner foi concluído sem uso da AWS ([run 4
 
 O reteste com Ubuntu confirmou endereço e certificado temporário, sem chave pública de host ou pacote de inicialização ([run 47023875950](https://github.com/efddrsn/mtg-tracker/actions/runs/47023875950)). Com Amazon Linux 2023, o runner recebeu tanto o pacote autenticado de inicialização quanto o pacote de encerramento. A instalação e a construção da imagem terminaram. O fluxo parou ao localizar o arquivo de relatório do contêiner e confirmou a remoção da instância ([run 47024555415](https://github.com/efddrsn/mtg-tracker/actions/runs/47024555415)). O fluxo seguinte copia o arquivo do contêiner e preserva o erro de execução quando o relatório está ausente.
 
+O diagnóstico identificou `EACCES` ao carregar o módulo do coletor. A imagem herdava os modos restritivos do checkout e executava o Node com usuário sem acesso aos arquivos. A construção da imagem agora concede leitura ao código e verifica que o usuário do coletor consegue ler o módulo e escrever no diretório de relatório. O Lightsail confirmou a remoção da instância de diagnóstico. [Run 47025162963](https://github.com/efddrsn/mtg-tracker/actions/runs/47025162963)
+
 Em 02/12/2026, as cinco páginas iniciais retornaram HTTP 403 no ambiente Cloud. Os links de produto conhecidos do Sinete Arcano em CardTutor, Mox Vault e Epic One também retornaram 403. Essa execução confirmou o bloqueio de acesso do ambiente e não observou ofertas.
 
 | Loja | HTTP | `cf-mitigated` na página inicial | `cf-ray` |

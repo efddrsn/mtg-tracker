@@ -22,10 +22,9 @@ async function cycle(){
   const catalog=openCatalog(join(config.dataDir,'catalog.sqlite'));
   let store;
   try{store=catalog.getStore('moxland');}finally{catalog.close();}
-  if(store?.enabled&&store.accessStatus!=='blocked'&&(!store.pauseUntil||Date.parse(store.pauseUntil)<=Date.now())){
-   if(!store.lastProbeRun)await cli('sample','moxland');
-   if(!stopping)await cli('schedule');
-  }
+  if(store?.enabled&&store.accessStatus!=='blocked'&&(!store.pauseUntil||Date.parse(store.pauseUntil)<=Date.now())
+   &&!store.lastProbeRun)await cli('sample','moxland');
+  if(!stopping)await cli('schedule');
   if(!stopping && env.SHOPPING_SCRYFALL_SYNC==='1' && Date.now()-lastScryfallAttempt>=24*3600000){
    lastScryfallAttempt=Date.now();
    const result=await cli('scryfall');

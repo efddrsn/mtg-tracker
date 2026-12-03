@@ -9,6 +9,8 @@ COPY shared ./shared
 ENV NODE_ENV=production
 ENV SHOPPING_PROBE_DATA_DIR=/probe-results
 ENV SHOPPING_PROBE_ENVIRONMENT=external-vps
-RUN mkdir -p /probe-results && chown node:node /probe-results
+RUN chmod a+r package*.json && chmod -R a+rX server shared \
+    && mkdir -p /probe-results && chown node:node /probe-results
 USER node
+RUN test -r server/shopping/liga-host-probe.mjs && test -w /probe-results
 CMD ["node","server/shopping/liga-host-probe.mjs"]
