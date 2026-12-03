@@ -13,13 +13,32 @@ RELAY
 
 stage=boot
 packet="$dir/packet.json"
+collector_log="$dir/collector.log"
+container=
+cleanup() {
+ if [[ -n "$container" ]]; then docker rm -f "$container" >/dev/null 2>&1 || true; fi
+}
+trap cleanup EXIT
 relay() {
  python3 "$dir/relay.py" stage "$1" "$packet" <"$dir/config.json"
 }
 failure() {
  local exit_code=$1
  trap - ERR
- printf '{"stage":"failed","detail":"%s","exitCode":%s}\n' "$stage" "$exit_code" >"$packet"
+ python3 - "$stage" "$exit_code" "$collector_log" "$packet" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+stage, exit_code, log_path, packet_path = sys.argv[1:]
+result = {"stage": "failed", "detail": stage, "exitCode": int(exit_code)}
+if Path(log_path).is_file():
+    with open(log_path, "rb") as log:
+        log.seek(0, 2)
+        log.seek(max(0, log.tell() - 1200))
+        result["diagnostic"] = log.read().decode("utf8", errors="replace").strip()
+Path(packet_path).write_text(json.dumps(result))
+PY
  relay final || true
  exit "$exit_code"
 }
@@ -45,15 +64,21 @@ git checkout --quiet --detach FETCH_HEAD
 test "$(git rev-parse HEAD)" = '__RUN_GIT_SHA__'
 stage=build
 timeout 480 docker build -q -f Dockerfile.liga-probe -t mtg-liga-probe:local .
-stage=collect
-install -d -m 0700 -o 1000 -g 1000 "$dir/results"
+stage=collector_create
+container=$(docker create --init --shm-size=256m --memory=1300m --cpus=1 \
+ -e SHOPPING_PROBE_ENVIRONMENT=aws-sao-paulo mtg-liga-probe:local 2>"$collector_log")
+stage=collector_run
 exit_code=0
-timeout 420 docker run --rm --init --shm-size=256m --memory=1300m --cpus=1 --user 1000:1000 \
- -e SHOPPING_PROBE_ENVIRONMENT=aws-sao-paulo -v "$dir/results:/probe-results" \
- mtg-liga-probe:local || exit_code=$?
+timeout 420 docker start --attach "$container" >"$collector_log" 2>&1 || exit_code=$?
+stage=collector_report
+report="$dir/liga-report.json"
+if ! docker cp "$container:/probe-results/liga-host-probe-v1.json" "$report" 2>>"$collector_log"; then
+ if [[ "$exit_code" == 0 ]]; then exit_code=1; fi
+ failure "$exit_code"
+fi
 
 stage=report
-python3 - "$dir/results/liga-host-probe-v1.json" "$exit_code" "$packet" <<'PY'
+python3 - "$report" "$exit_code" "$packet" <<'PY'
 import json
 import sys
 from pathlib import Path

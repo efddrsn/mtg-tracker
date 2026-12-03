@@ -218,6 +218,9 @@ export async function runBridge(core, { selfTest = false } = {}) {
       }
       const packet = await receive(api, core, directory, config, 'final', final);
       if (packet) {
+        if (packet.stage === 'failed' && typeof packet.diagnostic === 'string') {
+          core.info(`aws_liga_guest_diagnostic ${JSON.stringify(packet.diagnostic.slice(-1200))}`);
+        }
         assert(packet.stage !== 'failed', `Lightsail guest stopped at ${String(packet.detail)} (exit ${packet.exitCode})`);
         assert.equal(packet.stage, 'complete');
         assert.equal(packet.report.environment, 'aws-sao-paulo');

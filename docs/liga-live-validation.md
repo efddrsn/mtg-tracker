@@ -90,6 +90,8 @@ A validação segue em 0/5 lojas comprovadas. Uma execução separada testa o re
 
 O teste do canal entre processos do runner foi concluído sem uso da AWS ([run 46929660420](https://github.com/efddrsn/mtg-tracker/actions/runs/46929660420)). O primeiro teste de saída da instância iniciou o Lightsail e fechou as portas de entrada. O runner encerrou o teste após três minutos sem receber o pacote de inicialização e confirmou a remoção da máquina ([run 47023223158](https://github.com/efddrsn/mtg-tracker/actions/runs/47023223158)). O script foi alinhado ao cabeçalho `#!/bin/bash` documentado para lançamentos Linux no Lightsail. [Documentação da AWS](https://aws.amazon.com/blogs/compute/create-use-and-troubleshoot-launch-scripts-on-amazon-lightsail/)
 
+O reteste com Ubuntu confirmou endereço e certificado temporário, sem chave pública de host ou pacote de inicialização ([run 47023875950](https://github.com/efddrsn/mtg-tracker/actions/runs/47023875950)). Com Amazon Linux 2023, o runner recebeu tanto o pacote autenticado de inicialização quanto o pacote de encerramento. A instalação e a construção da imagem terminaram. O fluxo parou ao localizar o arquivo de relatório do contêiner e confirmou a remoção da instância ([run 47024555415](https://github.com/efddrsn/mtg-tracker/actions/runs/47024555415)). O fluxo seguinte copia o arquivo do contêiner e preserva o erro de execução quando o relatório está ausente.
+
 Em 02/12/2026, as cinco páginas iniciais retornaram HTTP 403 no ambiente Cloud. Os links de produto conhecidos do Sinete Arcano em CardTutor, Mox Vault e Epic One também retornaram 403. Essa execução confirmou o bloqueio de acesso do ambiente e não observou ofertas.
 
 | Loja | HTTP | `cf-mitigated` na página inicial | `cf-ray` |

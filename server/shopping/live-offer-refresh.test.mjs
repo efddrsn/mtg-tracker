@@ -97,3 +97,39 @@ it('refreshes both known Liga products and excludes their prior offers after a f
     catalog.close();
   }
 });
+
+it('applies the per-store request budget only to products that need rechecking', async () => {
+  let time = Date.now();
+  const now = () => time;
+  const catalog = openCatalog(':memory:', { now });
+  const store = stores[0];
+  const items = ['Sol Ring', 'Ponder', 'Opt'].map(name => ({ name }));
+  const fetcher = vi.fn(async url => {
+    const { name } = items[Number(url.searchParams.get('refid'))];
+    time += 3001;
+    return new Response(productHtml('12,50', '2 unid.', name));
+  });
+  try {
+    catalog.upsertStore({ ...store, crawlPolicy: {
+      selectiveVerified: true, selectiveBootstrap: true, requireLiveRecheck: true,
+    } });
+    items.forEach(({ name }, index) => importLigaCapture(catalog, store.id,
+      Buffer.from(productHtml('12,50', '2 unid.', name)), {
+        url: `${store.baseUrl}?view=ecom/item&refid=${index}`,
+        name, observedAt: new Date(now() - 1000).toISOString(), now,
+      }));
+    const refresh = createLiveOfferRefresh({ catalog, now, ligaConnector: new LigaStorefrontConnector({ fetcher, now }) });
+    const request = { items, storeIds: [store.id] };
+
+    const first = await refresh(request);
+    expect(first.status).toBe('partial');
+    expect(first.verifiedOffers).toHaveLength(2);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    const result = await refresh(request);
+    expect(result.status).toBe('complete');
+    expect(result.verifiedOffers).toHaveLength(3);
+    expect(fetcher).toHaveBeenCalledTimes(3);
+  } finally {
+    catalog.close();
+  }
+});

@@ -32,7 +32,7 @@ function createMoxlandRefresh({catalog,now,connector}) {
 }
 
 const ligaOfferTtlMs = 30_000;
-const maxLigaProductsPerStore = 2;
+const maxLigaRechecksPerStore = 2;
 
 export function createLiveOfferRefresh({
   catalog, now = Date.now,
@@ -68,7 +68,8 @@ export function createLiveOfferRefresh({
     activeStores.add(storeId);
     try {
       const verifiedOffers = [];
-      for (const product of selected.slice(0, maxLigaProductsPerStore)) {
+      let rechecks = 0;
+      for (const product of selected) {
         const cacheKey = storeId + '\n' + product.query;
         const cached = recent.get(cacheKey);
         if (cached?.expiresAt > now()) {
@@ -77,6 +78,8 @@ export function createLiveOfferRefresh({
           continue;
         }
         recent.delete(cacheKey);
+        if (rechecks === maxLigaRechecksPerStore) continue;
+        rechecks += 1;
         try {
           const run = await runCatalogCrawl(catalog, ligaConnector, storeId, {
             type: 'selective', query: product.query, dryRun: false, now,

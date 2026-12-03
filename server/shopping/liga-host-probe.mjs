@@ -168,10 +168,11 @@ export async function runHostedLigaProbe(dataDir,{environment='railway-preview'}
   }
  }catch(e){log({stage:'browser',result:'inconclusive',message:String(e.message).slice(0,300)});}
  finally{
-  await browser?.close();
-  const summary=summarizeLigaProbe(results);
-  await writeFile(join(dataDir,'liga-host-probe-v1.json'),JSON.stringify({finishedAt:new Date().toISOString(),environment,summary,results},null,2),{mode:0o600});
-  console.log('liga_host_probe_finished '+JSON.stringify(summary));
+  try{
+   const summary=summarizeLigaProbe(results);
+   await writeFile(join(dataDir,'liga-host-probe-v1.json'),JSON.stringify({finishedAt:new Date().toISOString(),environment,summary,results},null,2),{mode:0o600});
+   console.log('liga_host_probe_finished '+JSON.stringify(summary));
+  }finally{await browser?.close();}
  }
  return {environment,results};
 }
