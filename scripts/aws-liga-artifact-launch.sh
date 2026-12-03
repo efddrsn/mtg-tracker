@@ -28,9 +28,14 @@ trap 'failure "$?"' ERR
 printf '{"stage":"boot","detail":"cloud-init started"}\n' >"$packet"
 relay boot
 stage=install
-export DEBIAN_FRONTEND=noninteractive
-timeout 180 apt-get -o Acquire::Retries=1 update -qq
-timeout 270 apt-get -o DPkg::Lock::Timeout=90 -o Dpkg::Use-Pty=0 install -y -qq docker.io git
+if command -v dnf >/dev/null; then
+ timeout 270 dnf install -y -q docker git
+else
+ export DEBIAN_FRONTEND=noninteractive
+ timeout 180 apt-get -o Acquire::Retries=1 update -qq
+ timeout 270 apt-get -o DPkg::Lock::Timeout=90 -o Dpkg::Use-Pty=0 install -y -qq docker.io git
+fi
+systemctl start docker
 stage=checkout
 git init --quiet /opt/mtg-liga-relay
 cd /opt/mtg-liga-relay

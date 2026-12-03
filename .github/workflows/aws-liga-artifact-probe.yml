@@ -42,6 +42,7 @@ jobs:
         uses: actions/github-script@v8
         env:
           AWS_LIGA_REPORT_PATH: ${{ runner.temp }}/aws-liga-report.json
+          AWS_LIGA_BLUEPRINT: ${{ contains(github.event.head_commit.message, '[lightsail al2023]') && 'amazon_linux_2023' || 'ubuntu_24_04' }}
         with:
           script: |
             const { pathToFileURL } = require('node:url')

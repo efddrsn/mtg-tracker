@@ -129,6 +129,11 @@ function isProbe(instance) {
 }
 
 async function launch(core, directory, config) {
+  const blueprint = process.env.AWS_LIGA_BLUEPRINT ?? 'ubuntu_24_04';
+  assert(['ubuntu_24_04', 'amazon_linux_2023'].includes(blueprint), 'Unexpected Lightsail blueprint');
+  const { blueprints } = await lightsail('get-blueprints');
+  assert(blueprints.some(image => image.blueprintId === blueprint && image.isActive),
+    'Requested Lightsail blueprint is unavailable in São Paulo');
   const { bundles } = await lightsail('get-bundles');
   assert(bundles.some(bundle => bundle.bundleId === 'small_3_1' && bundle.isActive && bundle.price <= 12),
     'Lightsail probe bundle is unavailable or exceeds the configured price');
@@ -148,13 +153,13 @@ async function launch(core, directory, config) {
   await writeFile(filename, rendered, { mode: 0o600 });
   const name = `mtg-liga-probe-${process.env.GITHUB_RUN_ID}-${process.env.GITHUB_RUN_ATTEMPT}`;
   const { operations } = await lightsail('create-instances', [
-    '--instance-names', name, '--availability-zone', 'sa-east-1a', '--blueprint-id', 'ubuntu_24_04',
+    '--instance-names', name, '--availability-zone', 'sa-east-1a', '--blueprint-id', blueprint,
     '--bundle-id', 'small_3_1', '--ip-address-type', 'ipv4', '--tags', 'key=Project,value=mtg-liga-probe',
     '--user-data', `file://${filename}`,
   ]);
   await rm(filename, { force: true });
   assert(operations.every(operation => operation.status !== 'Failed'), 'Lightsail did not launch the guest');
-  core.info(`aws_liga_instance_created ${name}`);
+  core.info(`aws_liga_instance_created ${name} blueprint=${blueprint}`);
 
   const deadline = Date.now() + 120_000;
   while (Date.now() < deadline) {
