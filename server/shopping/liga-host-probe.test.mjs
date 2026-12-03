@@ -12,13 +12,14 @@ describe('Liga live sample validation', () => {
  const url = base + '?view=ecom/item&refid=example';
  const production = { runtime: 'catalog', persisted: true, searchVerified: true, purchaseVerified: true,
   stockLimitVerified: true };
- async function sample(rows, status = 200) {
+ async function sample(rows, status = 200, directRows = rows) {
   const html = '<h1>Anel Solar</h1>' + rows;
   const fetchImpl = globalThis.fetch;
   const request = vi.spyOn(globalThis, 'fetch').mockImplementation((input, options) => {
    const target = new URL(input);
    if (target.origin === new URL(base).origin)
-    return Promise.resolve(new Response(html, { status, headers: { 'content-type': 'text/html; charset=utf-8' } }));
+    return Promise.resolve(new Response('<h1>Anel Solar</h1>' + directRows,
+     { status, headers: { 'content-type': 'text/html; charset=utf-8' } }));
    return fetchImpl(input, options);
   });
   try {
@@ -40,6 +41,13 @@ describe('Liga live sample validation', () => {
 
  it('rejects a browser capture when the production recheck is refused', async () => {
   await expect(sample(variant('a', 2, '12,50'), 403)).rejects.toThrow(/did not recheck current stock/);
+ });
+
+ it('rejects HTTP-only stock even when the cheapest visible variant agrees', async () => {
+  const visible = variant('a', 2, '12,50');
+  const ghost = variant('hidden', 50, '23,00').replace('table-cards-row', 'table-cards-row hidden-from-buyer');
+  const direct = '<style>.hidden-from-buyer { display: none }</style>' + visible + ghost;
+  await expect(sample(visible, 200, direct)).rejects.toThrow(/disagree on buyable variants, price or stock/);
  });
 
  it('records a real priced but sold-out variant without counting it as buyable', async () => {

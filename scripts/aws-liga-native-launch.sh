@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 # One-shot, native Lightsail launch script. No AWS or GitHub credentials.
 set -Eeuo pipefail
 umask 022

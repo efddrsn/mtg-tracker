@@ -225,7 +225,20 @@ export async function runBridge(core, { selfTest = false } = {}) {
         core.info('aws_liga_production_acceptance_met');
         return;
       }
-      assert(bootReceived || Date.now() < bootDeadline, 'No authenticated Lightsail guest boot packet within three minutes');
+      if (!bootReceived && Date.now() >= bootDeadline) {
+        // Keep the diagnosis useful without persisting ephemeral SSH keys.
+        const name = `mtg-liga-probe-${process.env.GITHUB_RUN_ID}-${attempt}`;
+        try {
+          const details = await lightsail('get-instance-access-details', [
+            '--instance-name', name, '--protocol', 'ssh',
+            '--query', 'accessDetails.{hasAddress:ipAddress!=`null`,hasCertificate:certKey!=`null`,hostKeys:length(not_null(hostKeys,`[]`))}',
+          ]);
+          core.info(`aws_liga_guest_access_diagnostic ${JSON.stringify(details)}`);
+        } catch (error) {
+          core.info(`aws_liga_guest_access_diagnostic ${error.message}`);
+        }
+        throw new Error('No authenticated Lightsail guest boot packet within three minutes');
+      }
       await wait(10_000);
     }
     throw new Error('No Lightsail guest result before the deadline');

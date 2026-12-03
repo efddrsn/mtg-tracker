@@ -35,7 +35,8 @@ export async function verifyLigaPurchase(storeId,base,{html,url,name,observedAt}
    sample=importLigaCapture(catalog,storeId,Buffer.from(html),{url,name,observedAt,includeObservations:true});
    rendered=catalog.searchOffers([{name}],{storeIds:[storeId]});
   }finally{catalog.close();}
-  if(!rendered.some(offer=>offer.quantity>0))return {result:'no_buyable_variant',metrics:sample.metrics,observedAt};
+  const visibleBuyable=rendered.filter(offer=>offer.availability==='in_stock'&&offer.quantity>0);
+  if(!visibleBuyable.length)return {result:'no_buyable_variant',metrics:sample.metrics,observedAt};
 
   const key=randomUUID();
   runtime=createPreviewRuntime({mode:'catalog',dataDir,liveRefresh:true,key});
@@ -61,6 +62,14 @@ export async function verifyLigaPurchase(storeId,base,{html,url,name,observedAt}
     o.freshness==='fresh'&&o.lastVerifiedAt>=new Date(observedAt).toISOString());
   }finally{rechecked.close();}
   assert.ok(buyable.length,'Production runtime did not recheck current stock');
+  const visibleVariants=new Map(visibleBuyable.map(offer=>[offer.sourceOfferKey,offer]));
+  const comparedFields=['rawName','rawSet','setCode','collectorNumber','language','condition','finish',
+   'availability','currency','priceCents','quantity'];
+  const observationsAgree=buyable.length===visibleVariants.size&&buyable.every(offer=>{
+   const visible=visibleVariants.get(offer.sourceOfferKey);
+   return visible&&comparedFields.every(field=>visible[field]===offer[field]);
+  });
+  assert.ok(observationsAgree,'Rendered and direct observations disagree on buyable variants, price or stock');
   const expectedPrice=buyable.reduce((lowest,offer)=>Math.min(lowest,offer.priceCents),Infinity);
   const visible=search.messages.flatMap(message=>message.text?.split('\n\n')??[]);
   const result=await send('/comprar');
@@ -70,9 +79,6 @@ export async function verifyLigaPurchase(storeId,base,{html,url,name,observedAt}
    block.includes(row.sourceUrl)&&block.includes(price(row.priceCents)+' · '+row.quantity+' em estoque\n'))&&
    result.messages.some(message=>message.storeId===storeId&&(message.text??message.caption??'').includes(row.sourceUrl)));
   assert.ok(offer,'Search and purchase did not return the rechecked variant and store link');
-  assert.ok(rendered.some(row=>row.sourceOfferKey===offer.sourceOfferKey&&row.priceCents===offer.priceCents&&
-   row.quantity===offer.quantity),'Rendered and direct observations disagree on the selected variant');
-
   const stock=buyable.reduce((total,row)=>total+row.quantity,0);
   const total=buyable.reduce((sum,row)=>sum+row.priceCents*row.quantity,0);
   assert.ok(Number.isSafeInteger(stock)&&stock<999&&Number.isSafeInteger(total),'Observed quantity exceeds the probe limit');

@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 # Lightsail user data. Embedded config grants access only to two preassigned blobs.
 set -Eeuo pipefail
 umask 077

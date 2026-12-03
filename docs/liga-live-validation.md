@@ -88,6 +88,8 @@ Em 02/12/2026, o runner autenticou na AWS e iniciou a instância em São Paulo. 
 
 A validação segue em 0/5 lojas comprovadas. Uma execução separada testa o retorno por HTTPS de saída para dois artefatos do GitHub Actions, um para a inicialização e outro para o relatório final. A instância recebe URLs assinadas para os dois objetos da execução. O token do GitHub fica no runner, que verifica a assinatura e o commit de cada pacote. Esse fluxo usa a role Lightsail existente e a mesma exclusão verificada da instância.
 
+O teste do canal entre processos do runner foi concluído sem uso da AWS ([run 46929660420](https://github.com/efddrsn/mtg-tracker/actions/runs/46929660420)). O primeiro teste de saída da instância iniciou o Lightsail e fechou as portas de entrada. O runner encerrou o teste após três minutos sem receber o pacote de inicialização e confirmou a remoção da máquina ([run 47023223158](https://github.com/efddrsn/mtg-tracker/actions/runs/47023223158)). O script foi alinhado ao cabeçalho `#!/bin/bash` documentado para lançamentos Linux no Lightsail. [Documentação da AWS](https://aws.amazon.com/blogs/compute/create-use-and-troubleshoot-launch-scripts-on-amazon-lightsail/)
+
 Em 02/12/2026, as cinco páginas iniciais retornaram HTTP 403 no ambiente Cloud. Os links de produto conhecidos do Sinete Arcano em CardTutor, Mox Vault e Epic One também retornaram 403. Essa execução confirmou o bloqueio de acesso do ambiente e não observou ofertas.
 
 | Loja | HTTP | `cf-mitigated` na página inicial | `cf-ray` |
