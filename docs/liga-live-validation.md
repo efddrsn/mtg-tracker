@@ -94,6 +94,20 @@ O reteste com Ubuntu confirmou endereço e certificado temporário, sem chave p�
 
 O diagnóstico identificou `EACCES` ao carregar o módulo do coletor. A imagem herdava os modos restritivos do checkout e executava o Node com usuário sem acesso aos arquivos. A construção da imagem agora concede leitura ao código e verifica que o usuário do coletor consegue ler o módulo e escrever no diretório de relatório. O Lightsail confirmou a remoção da instância de diagnóstico. [Run 47025162963](https://github.com/efddrsn/mtg-tracker/actions/runs/47025162963)
 
+### Resultado em São Paulo em 03/12/2026
+
+O coletor executou até o fim em Amazon Linux 2023, e o GitHub autenticou e publicou o relatório de 03:14:31 UTC. As cinco vitrines interromperam a leitura na página inicial do catálogo. O resultado foi **0/5 lojas verificadas**. A remoção da instância foi confirmada às 03:14:45 UTC. [Execução](https://github.com/efddrsn/mtg-tracker/actions/runs/47025748345) · [Relatório autenticado](https://github.com/efddrsn/mtg-tracker/actions/runs/47025748345/artifacts/15681727389)
+
+| Loja | HTTP | `cf-mitigated` | `cf-ray` |
+| --- | --- | --- | --- |
+| CardTutor | 403 | challenge | `a63f66cb7f3dabfb-GRU` |
+| Epic One | 403 | challenge | `a63f66cd1e7975cf-GRU` |
+| Mox Vault | 403 | challenge | `a63f66ce5f3c23b4-GRU` |
+| Bazar de Bagdá | 403 | challenge | `a63f66cfa9bd1d23-GRU` |
+| Bolsa do Infinito | 403 | challenge | `a63f66d10f131d0d-GRU` |
+
+Para retomar a validação, são necessárias duas fontes autorizadas que permitam consultar preço e quantidade por variante de forma recorrente. O projeto já suporta importação de exportações autorizadas e captura autenticada de páginas públicas acessíveis. Uma captura pontual permite testar a ingestão. A evidência de produção exige verificar a atualização recorrente e a exclusão de ofertas quando a fonte deixa de confirmar seus dados.
+
 Em 02/12/2026, as cinco páginas iniciais retornaram HTTP 403 no ambiente Cloud. Os links de produto conhecidos do Sinete Arcano em CardTutor, Mox Vault e Epic One também retornaram 403. Essa execução confirmou o bloqueio de acesso do ambiente e não observou ofertas.
 
 | Loja | HTTP | `cf-mitigated` na página inicial | `cf-ray` |

@@ -229,7 +229,10 @@ export async function runBridge(core, { selfTest = false } = {}) {
         await writeFile(reportPath, report + '\n', { mode: 0o600 });
         core.info(`AWS_LIGA_REPORT_BEGIN\n${report}\nAWS_LIGA_REPORT_END`);
         const acceptance = spawnSync('jq', ['-e', '-f', 'scripts/aws-liga-report.jq', reportPath], { timeout: 3000 });
-        assert.equal(acceptance.status, 0, 'Live price, stock and runtime not verified at two of five target stores');
+        if (acceptance.status !== 0) {
+          core.setFailed('Live price, stock and runtime not verified at two of five target stores');
+          return;
+        }
         core.info('aws_liga_production_acceptance_met');
         return;
       }
