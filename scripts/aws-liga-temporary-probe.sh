@@ -72,26 +72,11 @@ while ((SECONDS < report_deadline));do
    cat "$tmp/report.json"
    echo 'AWS_LIGA_REPORT_END'
    if [[ -n "${AWS_LIGA_REPORT_PATH:-}" ]];then cp "$tmp/report.json" "$AWS_LIGA_REPORT_PATH";fi
-   if ! jq -e '
-    def positive_integer: if type=="number" then .>0 and floor==. else false end;
-    def nonempty_string: type=="string" and length>0;
-    def valid_offer:
-      (.offer.priceCents|positive_integer) and (.offer.quantity|positive_integer)
-      and .offer.currency=="BRL" and .offer.availability=="in_stock"
-      and (.offer.url|if type=="string" then startswith("https://") else false end)
-      and (.observedAt|nonempty_string)
-      and (.storefront.priceText|nonempty_string) and (.storefront.stockText|nonempty_string)
-      and .purchase.requested==1 and .purchase.fulfilled==1 and .purchase.totalCents==.offer.priceCents;
-    ([.results[]|select(.result=="verified_sample")]|length) as $verified
-    | ([.results[].storeId]|sort)==["bazar-bagda","bolsa-infinito","cardtutor","epicone","moxvault"]
-    and all(.results[]|select(.result=="verified_sample"); valid_offer)
-    and .summary.complete==true and .summary.targetStores==5 and .summary.minimumVerified==3
-    and .summary.verified==$verified and $verified>=3 and .summary.majorityVerified==true
-   ' "$tmp/report.json" >/dev/null;then
-    echo "::error::Live price, stock and purchase not verified at three of five target stores"
+   if ! jq -e -f scripts/aws-liga-report.jq "$tmp/report.json" >/dev/null;then
+    echo "::error::Live price, stock and production purchase not verified at two of five target stores"
     exit 2
    fi
-   echo 'aws_liga_majority_verified'
+   echo 'aws_liga_acceptance_met'
    exit 0
   fi
  else

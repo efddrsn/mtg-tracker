@@ -7,6 +7,8 @@ const MAX_BODY_BYTES = 8_000_000;
 const REDIRECTS = new Set([301, 302, 303, 307, 308]);
 const BLOCKED = new Set([401, 403, 451]);
 const VARIANT_SELECTOR = '.table-cards-row, [data-variant-id]';
+const PRODUCT_PARAMETERS = new Set(['view', 'tcg', 'card', 'refid']);
+const PRODUCT_QUERY_PREFIX = 'product:';
 const languages = new Map([
   ['en', 'en'], ['ingles', 'en'], ['english', 'en'],
   ['pt', 'pt'], ['portugues', 'pt'], ['portuguese', 'pt'],
@@ -81,6 +83,32 @@ function offerUrl(value, base) {
   return url?.searchParams.get('view') === 'ecom/item' ? url : null;
 }
 
+function productIdentity(url) {
+  return url?.searchParams.get('card') ?? url?.searchParams.get('refid');
+}
+
+function exactProductUrl(value, base) {
+  const url = offerUrl(value, base);
+  const identity = productIdentity(url);
+  if (!identity || identity.length > 180 || url.pathname !== '/') return null;
+  const keys = [...url.searchParams.keys()];
+  if (keys.some(key => !PRODUCT_PARAMETERS.has(key)) || new Set(keys).size !== keys.length
+    || (url.searchParams.has('tcg') && url.searchParams.get('tcg') !== '1')) return null;
+  url.searchParams.sort();
+  return url;
+}
+
+export function knownLigaProduct(store, offer) {
+  if (offer.storeId !== store.id || !['browser_capture', 'direct_http'].includes(offer.evidenceKind)
+    || !clean(offer.sourceCardId) || !clean(offer.rawName)) return null;
+  const url = exactProductUrl(offer.sourceUrl, new URL(store.baseUrl));
+  if (!url) return null;
+  url.hash = '';
+  return { key: offer.sourceCardId, query: PRODUCT_QUERY_PREFIX + JSON.stringify({
+    url: url.href, name: offer.rawName, sourceCardId: offer.sourceCardId,
+  }) };
+}
+
 function numeric(value) {
   const text = clean(value);
   if (!text || !/^(?:[0-9]+|[0-9]{1,3}(?:[.,][0-9]{3})+)$/.test(text)) return null;
@@ -130,7 +158,8 @@ function readVariant($, el, parent) {
   const conflicting = soldOut && quantity > 0 || inStock && quantity === 0;
   const price = contentsWithoutLabels(row.find('.card-preco, .price .align-price').first());
   const linked = row.find('a[href]').toArray()
-    .map((link) => offerUrl($(link).attr('href'), parent.sourceUrl)).find(Boolean);
+    .map((link) => offerUrl($(link).attr('href'), parent.sourceUrl))
+    .find((link) => link && productIdentity(link) && productIdentity(link) === productIdentity(parent.sourceUrl));
   return {
     sourceVariantId: clean(row.attr('data-variant-id') ?? row.attr('data-offer-id')),
     sourceUrl: linked?.href ?? parent.sourceUrl.href,
@@ -229,6 +258,30 @@ export function parseLigaStorefrontItem(body, raw, url) {
   return rows.toArray().map((row) => readVariant($, row, { sourceUrl: expected }));
 }
 
+function readKnownProduct(body, url, expectedName) {
+  const $ = loadBuffer(body, { encoding: { defaultEncoding: 'utf-8' } });
+  $('script, style, template, [hidden], [style]').filter((_, node) =>
+    $(node).is('script, style, template, [hidden]')
+    || /(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*hidden|opacity\s*:\s*0)\s*(?:!important\s*)?(?:;|$)/i.test($(node).attr('style') ?? '')
+  ).remove();
+  const names = $('h1, .card-name, .card-title, [itemprop="name"]').toArray()
+    .flatMap(node => $(node).text().split(' / ')).map(folded);
+  if (!names.includes(folded(expectedName))) throw new Error('A página não confirmou a identidade da carta.');
+  const canonical = $('link[rel="canonical"]').attr('href');
+  if (canonical && productIdentity(exactProductUrl(canonical, url)) !== productIdentity(url)) {
+    throw new Error('A URL canônica aponta para outro produto.');
+  }
+  return $(VARIANT_SELECTOR).filter((_, row) => !$(row).parents(VARIANT_SELECTOR).length).toArray()
+    .map(row => readVariant($, row, { sourceUrl: url }))
+    .filter(variant => Number.isSafeInteger(variant.priceCents) && variant.priceCents > 0
+      && Number.isSafeInteger(variant.quantity)
+      && variant.availability === (variant.quantity > 0 ? 'in_stock' : 'out_of_stock'))
+    .map(variant => {
+      const link = exactProductUrl(variant.sourceUrl, url);
+      return { ...variant, sourceUrl: productIdentity(link) === productIdentity(url) ? link.href : url.href };
+    });
+}
+
 export function parseLigaStorefrontPage(body, url) {
   const base = new URL(url);
   const $ = loadBuffer(Buffer.isBuffer(body) ? body : Buffer.from(body), { encoding: { defaultEncoding: 'utf-8' } });
@@ -280,10 +333,11 @@ export class LigaStorefrontConnector {
   parserVersion = '2';
   supportsBeforeRequest = true;
 
-  constructor({ fetcher = fetch, timeoutMs = 15_000, hydrateVariants = false } = {}) {
+  constructor({ fetcher = fetch, timeoutMs = 15_000, hydrateVariants = false, now = Date.now } = {}) {
     this.fetcher = fetcher;
     this.timeoutMs = timeoutMs;
     this.hydrateVariants = hydrateVariants;
+    this.now = now;
   }
 
   async probe(store, options) {
@@ -335,6 +389,36 @@ export class LigaStorefrontConnector {
     }
     return { ...parsed, effectiveUrl: page.url.href, fetchedAt: new Date().toISOString(),
       responseStatus: page.status, responseBytes, responseMs };
+  }
+
+  async fetchSelectivePage(store, query, cursor, options = {}) {
+    if (cursor != null || !query.startsWith(PRODUCT_QUERY_PREFIX)) throw new Error('Referência seletiva LigaMagic inválida.');
+    const reference = JSON.parse(query.slice(PRODUCT_QUERY_PREFIX.length));
+    const target = exactProductUrl(reference?.url, new URL(store.baseUrl));
+    const rawName = clean(reference?.name);
+    const sourceCardId = clean(reference?.sourceCardId);
+    if (!target || !rawName || rawName.length > 180 || !sourceCardId || sourceCardId.length > 180) {
+      throw new Error('Atualize apenas um produto já registrado da loja.');
+    }
+    target.hash = '';
+    const item = await this.fetchHtml(target, (value, current) => {
+      const next = exactProductUrl(value, current);
+      return productIdentity(next) === productIdentity(target) ? next : null;
+    }, { ...options, timeoutMs: Math.min(options.timeoutMs ?? this.timeoutMs, 7000) });
+    let variants;
+    try {
+      variants = readKnownProduct(item.body, item.url, rawName);
+      if (!variants.length) throw new Error('O produto não confirmou preço e quantidade explícitos.');
+    } catch (error) {
+      throw accessError(error.message, { status: item.status });
+    }
+    return {
+      listings: [{ rawName, sourceCardId, sourceUrl: item.url.href, variants }],
+      nextCursor: null, reportedTotal: 1, actualPageSize: 1,
+      completenessSignals: { valid: true, terminal: true, countComparable: true },
+      effectiveUrl: item.url.href, fetchedAt: new Date(this.now()).toISOString(),
+      responseStatus: item.status, responseBytes: item.body.length, responseMs: item.responseMs,
+    };
   }
 
   async fetchHtml(initial, redirectTarget, { signal, beforeRequest, timeoutMs = this.timeoutMs } = {}) {

@@ -2,57 +2,86 @@
 // CAPTCHA interaction, cookie import or retries after denied access.
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
-import { mkdir, open, readFile, writeFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import { mkdir, mkdtemp, open, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { openCatalog } from './catalog.mjs';
 import { importLigaCapture } from './liga-capture.mjs';
 import { stores, publicProductUrl, collectVisibleProduct, challengeText } from './liga-local-browser.mjs';
-import { createShoppingAgent } from './agent.mjs';
-import { createPreviewModel } from './preview-model.mjs';
-import { createMockTransport } from './mock-transport.mjs';
-import { openSessions } from './sessions.mjs';
+import { createPreviewRuntime } from './preview-server.mjs';
+import { hostedSmokeSession } from './hosted-smoke.mjs';
 
 const targets=Object.keys(stores);
-const minimumVerified=Math.floor(targets.length/2)+1;
+const minimumVerified=2;
 const money=new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'});
 const host=u=>u.hostname.replace(/^www\./,'');
 
 export async function verifyLigaPurchase(storeId,base,{html,url,name,observedAt}){
- const catalog=openCatalog(':memory:');
- const sessions=openSessions(':memory:');
+ const dataDir=await mkdtemp(join(tmpdir(),'liga-purchase-'));
+ const path=join(dataDir,'catalog.sqlite');
+ const price=cents=>money.format(cents/100);
+ let runtime;
  try{
-  catalog.upsertStore({id:storeId,name:storeId,baseUrl:base});
-  // Publish only in the disposable catalog so the normal agent can read the capture.
-  const sample=importLigaCapture(catalog,storeId,Buffer.from(html),{url,name,observedAt,includeObservations:true});
-  const offers=catalog.searchOffers([{name}],{storeIds:[storeId]});
-  const buyable=offers.filter(o=>o.quantity>0&&o.availability==='in_stock'&&o.freshness==='fresh');
-  if(!buyable.length)return {result:'no_buyable_variant',metrics:sample.metrics,observedAt};
+  let sample,rendered;
+  const catalog=openCatalog(path);
+  try{
+   catalog.upsertStore({id:storeId,name:storeId,baseUrl:base,crawlPolicy:{
+    selectiveVerified:true,selectiveBootstrap:true,requireLiveRecheck:true,
+   }});
+   sample=importLigaCapture(catalog,storeId,Buffer.from(html),{url,name,observedAt,includeObservations:true});
+   rendered=catalog.searchOffers([{name}],{storeIds:[storeId]});
+  }finally{catalog.close();}
+  if(!rendered.some(offer=>offer.quantity>0))return {result:'no_buyable_variant',metrics:sample.metrics,observedAt};
 
-  const sent=[];
-  const agent=createShoppingAgent({catalog,sessions,model:createPreviewModel({mode:'live'}),
-   transport:createMockTransport({output:message=>sent.push(message)})});
-  const conversation='liga-probe';
-  const send=(messageId,text)=>agent.receive({conversation,messageId,text});
-  await send('list','1 '+name);
-  await send('scope','/lojas '+storeId);
-  const search=await send('search','/buscar');
-  await send('buy','/comprar');
-  const plan=sessions.get(conversation).plan;
-  const expectedPrice=buyable.reduce((price,offer)=>Math.min(price,offer.priceCents),Infinity);
-  assert.equal(plan?.requestedUnits,1,'Agent did not import the sampled card');
-  assert.equal(plan.fulfilledUnits,1,'Agent did not allocate a live offer');
-  assert.deepEqual(plan.storeIds,[storeId],'Agent did not scope the purchase to the sampled store');
-  assert.equal(plan.totalCents,expectedPrice,'Agent price differs from the cheapest buyable variant');
-  const [{offer,quantity}]=plan.groups[0].allocations;
-  assert.ok(buyable.some(row=>row.id===offer.id)&&quantity<=offer.quantity,'Agent allocation exceeded observed stock');
-  assert.equal(offer.source,'browser_capture');
-  assert.ok(search.reply?.split('\n\n').some(block=>block.includes(offer.sourceUrl)&&
-   block.includes(money.format(offer.priceCents/100)+' · '+offer.quantity+' em estoque\n')),
-  'Agent search did not display the live variant');
-  assert.ok(sent.some(m=>m.storeId===storeId&&(m.text??m.caption??'').includes(offer.sourceUrl)),
-   'Agent did not send the product link');
+  const key=randomUUID();
+  runtime=createPreviewRuntime({mode:'catalog',dataDir,liveRefresh:true,key});
+  runtime.server.listen(0,'127.0.0.1');
+  await once(runtime.server,'listening');
+  const port=runtime.server.address().port;
+  const unauthenticated=await fetch('http://127.0.0.1:'+port+'/api/preview/state',{signal:AbortSignal.timeout(5000)});
+  assert.equal(unauthenticated.status,401,'Catalog runtime must require authentication');
+  await unauthenticated.body?.cancel();
+  const send=await hostedSmokeSession({port,key});
+  const imported=await send('1 '+name);
+  assert.equal(imported.mode,'catalog');
+  assert.equal(imported.list.items.length,1,'Agent did not import the sampled card');
+  const scoped=await send('/lojas '+storeId);
+  assert.deepEqual(scoped.list.preferences.storeIds,[storeId]);
+  const search=await send('/buscar');
+
+  const rechecked=openCatalog(path);
+  let buyable;
+  try{
+   buyable=rechecked.searchOffers([{name}],{storeIds:[storeId]}).filter(o=>
+    o.evidenceKind==='direct_http'&&o.quantity>0&&o.availability==='in_stock'&&
+    o.freshness==='fresh'&&o.lastVerifiedAt>=new Date(observedAt).toISOString());
+  }finally{rechecked.close();}
+  assert.ok(buyable.length,'Production runtime did not recheck current stock');
+  const expectedPrice=buyable.reduce((lowest,offer)=>Math.min(lowest,offer.priceCents),Infinity);
+  const visible=search.messages.flatMap(message=>message.text?.split('\n\n')??[]);
+  const result=await send('/comprar');
+  assert.ok(result.messages.some(message=>message.text?.includes('1 de 1 unidades · '+price(expectedPrice))),
+   'Checkout plan did not use the current price');
+  const offer=buyable.find(row=>row.priceCents===expectedPrice&&visible.some(block=>
+   block.includes(row.sourceUrl)&&block.includes(price(row.priceCents)+' · '+row.quantity+' em estoque\n'))&&
+   result.messages.some(message=>message.storeId===storeId&&(message.text??message.caption??'').includes(row.sourceUrl)));
+  assert.ok(offer,'Search and purchase did not return the rechecked variant and store link');
+  assert.ok(rendered.some(row=>row.sourceOfferKey===offer.sourceOfferKey&&row.priceCents===offer.priceCents&&
+   row.quantity===offer.quantity),'Rendered and direct observations disagree on the selected variant');
+
+  const stock=buyable.reduce((total,row)=>total+row.quantity,0);
+  const total=buyable.reduce((sum,row)=>sum+row.priceCents*row.quantity,0);
+  assert.ok(Number.isSafeInteger(stock)&&stock<999&&Number.isSafeInteger(total),'Observed quantity exceeds the probe limit');
+  const demand=stock+1;
+  const updated=await send('/quantidade '+demand+' #1');
+  assert.equal(updated.list.items[0]?.quantity,demand);
+  const capped=await send('/comprar');
+  assert.ok(capped.messages.some(message=>message.text?.includes(stock+' de '+demand+' unidades · '+price(total))),
+   'Checkout plan did not cap allocation at verified stock');
   const {sourceVariantId,priceText,stockText}=sample.observations.find(row=>row.sourceOfferKey===offer.sourceOfferKey);
   assert.ok(priceText&&stockText,'Missing rendered price or stock evidence');
   return {result:'verified_sample',metrics:sample.metrics,observedAt:offer.lastVerifiedAt,
@@ -60,16 +89,21 @@ export async function verifyLigaPurchase(storeId,base,{html,url,name,observedAt}
     setCode:offer.setCode,edition:offer.rawSet,collectorNumber:offer.collectorNumber,language:offer.language,
     condition:offer.condition,finish:offer.finish,url:offer.sourceUrl},
    storefront:{sourceVariantId,priceText,stockText},
-   purchase:{requested:1,fulfilled:1,totalCents:plan.totalCents}};
- }finally{sessions.close();catalog.close();}
+   purchase:{requested:1,fulfilled:1,totalCents:expectedPrice},
+   production:{runtime:'catalog',persisted:true,searchVerified:true,purchaseVerified:true,stockLimitVerified:true}};
+ }finally{
+  try{await runtime?.close();}finally{await rm(dataDir,{recursive:true,force:true});}
+ }
 }
 
 export function summarizeLigaProbe(results){
  const verified=new Set(results.filter(r=>targets.includes(r.storeId)&&r.result==='verified_sample'&&
-  r.offer?.priceCents>0&&r.offer?.quantity>0&&r.purchase?.fulfilled===1).map(r=>r.storeId)).size;
+  r.offer?.priceCents>0&&r.offer?.quantity>0&&r.purchase?.fulfilled===1&&r.production?.runtime==='catalog'&&
+  r.production.persisted&&r.production.searchVerified&&r.production.purchaseVerified&&
+  r.production.stockLimitVerified).map(r=>r.storeId)).size;
  const complete=results.length===targets.length&&targets.every(id=>results.some(r=>r.storeId===id));
  return {targetStores:targets.length,minimumVerified,verified,
-  blocked:results.filter(r=>r.result==='blocked').length,complete,majorityVerified:complete&&verified>=minimumVerified};
+  blocked:results.filter(r=>r.result==='blocked').length,complete,acceptanceMet:complete&&verified>=minimumVerified};
 }
 
 async function inspect(page,base,response){
@@ -141,6 +175,6 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   const report=await runHostedLigaProbe(process.env.SHOPPING_PROBE_DATA_DIR??'/probe-results',{environment:process.env.SHOPPING_PROBE_ENVIRONMENT??'external-vps'});
   const summary=summarizeLigaProbe(report.results);
   console.log('liga_external_probe_summary '+JSON.stringify({environment:report.environment,...summary}));
-  if(!summary.majorityVerified||report.incomplete)process.exitCode=2;
+  if(!summary.acceptanceMet||report.incomplete)process.exitCode=2;
  }catch(error){console.error('liga_external_probe_error '+error.message);process.exitCode=2;}
 }

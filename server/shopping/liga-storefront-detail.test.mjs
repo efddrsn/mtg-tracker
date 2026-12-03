@@ -17,6 +17,11 @@ it('reads item rows and retains individual price and stock instead of the grid a
 it('does not invent stock on an unexpected item page', () => {
   expect(parseLigaStorefrontItem('<html>unexpected</html>', { sourceUrl: store.baseUrl + '?view=ecom/item&card=1' }, store.baseUrl)).toEqual([]);
 });
+it('keeps the verified product link when a row links to a different card', () => {
+  const sourceUrl = store.baseUrl + '?view=ecom/item&card=1';
+  const body = item.replace('</div></div>', '</div><a href="/?view=ecom/item&card=2">Other card</a></div>');
+  expect(parseLigaStorefrontItem(body, { sourceUrl }, sourceUrl)).toMatchObject([{ sourceUrl }]);
+});
 it('stops on a challenge and records diagnostic headers', async () => {
   const fetcher = vi.fn(async (url) => url.searchParams.get('view') === 'ecom/itens' ? new Response(grid) :
     new Response('Forbidden', { status: 403, headers: { 'cf-mitigated': 'challenge', 'cf-ray': 'example-ray' } }));

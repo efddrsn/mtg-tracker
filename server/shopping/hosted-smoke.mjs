@@ -2,17 +2,21 @@
 // Only real store observations may enter the catalog. Never log the auth key.
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-export async function hostedSmoke(config){
+export async function hostedSmokeSession(config){
  const base='http://127.0.0.1:'+config.port;
  const auth=config.key?{authorization:'Basic '+Buffer.from('preview:'+config.key).toString('base64')}:{};
  const initial=await fetch(base+'/api/preview/state',{headers:auth,signal:AbortSignal.timeout(10000)});
  assert.equal(initial.status,200);
  const cookie=initial.headers.get('set-cookie').split(';')[0];
- const send=async text=>{
+ return async text=>{
   const r=await fetch(base+'/api/preview/messages',{method:'POST',headers:{...auth,cookie,origin:config.origin??base,'content-type':'application/json'},body:JSON.stringify({messageId:randomUUID(),text}),signal:AbortSignal.timeout(180000)});
   assert.equal(r.status,200,'Preview message HTTP failure');
   return r.json();
  };
+}
+
+export async function hostedSmoke(config){
+ const send=await hostedSmokeSession(config);
  const cards=['Consign to Memory',"Commander's Plate",'Vivi Ornitier'];
  const requested=await send(cards.map(name=>'1 '+name).join('\n'));
  assert.equal(requested.list.items.length,3,'List import failed');

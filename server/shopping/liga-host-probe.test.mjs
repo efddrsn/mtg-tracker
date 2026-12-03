@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { summarizeLigaProbe, verifyLigaPurchase } from './liga-host-probe.mjs';
 import { stores } from './liga-local-browser.mjs';
 
@@ -10,9 +10,22 @@ const variant = (id, quantity, price) => `
 describe('Liga live sample validation', () => {
  const base = stores.cardtutor;
  const url = base + '?view=ecom/item&refid=example';
- const sample = (rows) => verifyLigaPurchase('cardtutor', base, {
-  url, name: 'Anel Solar', html: '<h1>Anel Solar</h1>' + rows, observedAt: new Date().toISOString(),
- });
+ const production = { runtime: 'catalog', persisted: true, searchVerified: true, purchaseVerified: true,
+  stockLimitVerified: true };
+ async function sample(rows, status = 200) {
+  const html = '<h1>Anel Solar</h1>' + rows;
+  const fetchImpl = globalThis.fetch;
+  const request = vi.spyOn(globalThis, 'fetch').mockImplementation((input, options) => {
+   const target = new URL(input);
+   if (target.origin === new URL(base).origin)
+    return Promise.resolve(new Response(html, { status, headers: { 'content-type': 'text/html; charset=utf-8' } }));
+   return fetchImpl(input, options);
+  });
+  try {
+   return await verifyLigaPurchase('cardtutor', base, { url, name: 'Anel Solar', html,
+    observedAt: new Date().toISOString() });
+  } finally { request.mockRestore(); }
+ }
 
  it('uses observed price, stock and link through agent search and purchase', async () => {
   const result = await sample(variant('a', 0, '1,00') + variant('b', 2, '12,50') + variant('c', 5, '23,00'));
@@ -21,22 +34,29 @@ describe('Liga live sample validation', () => {
    offer: { priceCents: 1250, quantity: 2, currency: 'BRL', availability: 'in_stock' },
    storefront: { sourceVariantId: 'b', priceText: 'R$ 12,50', stockText: '2 unid.' },
    purchase: { requested: 1, fulfilled: 1, totalCents: 1250 },
+   production,
   });
+ });
+
+ it('rejects a browser capture when the production recheck is refused', async () => {
+  await expect(sample(variant('a', 2, '12,50'), 403)).rejects.toThrow(/did not recheck current stock/);
  });
 
  it('records a real priced but sold-out variant without counting it as buyable', async () => {
   await expect(sample(variant('a', 0, '1,00'))).resolves.toMatchObject({ result: 'no_buyable_variant' });
  });
 
- it('requires complete results and valid observations from three distinct stores', () => {
-  const result = (storeId, i) => i < 3 ? {
-   storeId, result: 'verified_sample', offer: { priceCents: 1250, quantity: 1 }, purchase: { fulfilled: 1 },
+ it('requires complete results and production evidence from two distinct stores', () => {
+  const result = (storeId, i) => i < 2 ? {
+   storeId, result: 'verified_sample', offer: { priceCents: 1250, quantity: 1 }, purchase: { fulfilled: 1 }, production,
   } : { storeId, result: 'blocked' };
   const all = Object.keys(stores).map(result);
-  expect(summarizeLigaProbe(all)).toMatchObject({ verified: 3, blocked: 2, complete: true, majorityVerified: true });
-  expect(summarizeLigaProbe(all.slice(0, 3)).majorityVerified).toBe(false);
-  expect(summarizeLigaProbe(all.map((row, i) => i === 2 ? { ...row, offer: { ...row.offer, quantity: 0 } } : row))
-   .majorityVerified).toBe(false);
-  expect(summarizeLigaProbe([all[0], ...all.slice(0, 4)]).majorityVerified).toBe(false);
+  expect(summarizeLigaProbe(all)).toMatchObject({ verified: 2, blocked: 3, complete: true, acceptanceMet: true });
+  expect(summarizeLigaProbe(all.slice(0, 3)).acceptanceMet).toBe(false);
+  expect(summarizeLigaProbe(all.map((row, i) => i === 1 ? { ...row, offer: { ...row.offer, quantity: 0 } } : row))
+   .acceptanceMet).toBe(false);
+  expect(summarizeLigaProbe(all.map((row, i) => i === 1 ? { ...row, production: undefined } : row))
+   .acceptanceMet).toBe(false);
+  expect(summarizeLigaProbe([all[0], ...all.slice(0, 4)]).acceptanceMet).toBe(false);
  });
 });

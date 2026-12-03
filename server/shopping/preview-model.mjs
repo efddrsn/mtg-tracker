@@ -60,7 +60,10 @@ function searchText({ offers, total, coverage }) {
     const price = Number.isInteger(offer.priceCents) ? money.format(offer.priceCents / 100) : 'preço desconhecido';
     const stock = offer.availability === 'out_of_stock' ? 'sem estoque'
       : offer.availability === 'in_stock' && Number.isInteger(offer.quantity) ? `${offer.quantity} em estoque` : 'quantidade desconhecida';
-    const freshness = { stale: 'desatualizada', suspect_missing: 'precisa de verificação' }[offer.freshness];
+    const freshness = {
+      stale: 'desatualizada', suspect_missing: 'precisa de verificação',
+      verification_failed: 'preço e estoque sem confirmação atual',
+    }[offer.freshness];
     const date = offer.lastVerifiedAt ? `verificado em ${offer.lastVerifiedAt.slice(0, 10)}` : 'data de verificação desconhecida';
     return [`${offer.rawName} · ${offer.storeName} · ${price} · ${stock}`, [date, freshness].filter(Boolean).join(' · '), offer.sourceUrl]
       .filter(Boolean).join('\n');
@@ -175,6 +178,7 @@ export function createPreviewModel({ mode = 'fixture' } = {}) {
           : answer('A lista está vazia. Envie uma decklist ou use /adicionar.');
         const summary = result('send_plan_summary');
         if (!summary) return call('send_plan_summary', { plan_id: plan.planId });
+        if (summary.error) return answer(summary.error);
         const media = results.filter(({ name }) => name === 'send_carousel');
         const statuses = [summary, ...media.map(({ result }) => result)].flatMap(({ receipts }) => receipts ?? []);
         if (statuses.some(({ reason }) => reason === 'window_closed')) return answer('A janela de atendimento fechou. Envie /comprar novamente.');

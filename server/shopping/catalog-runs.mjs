@@ -264,7 +264,14 @@ export function catalogRuns({ db, transaction, timestamp, getStore, matchOffer, 
 
   const getOfferHistory = (id) => db.prepare(`SELECT run_id AS runId, observed_at AS observedAt, price_cents AS priceCents,
     quantity, availability FROM catalog_offer_observations WHERE offer_id=? ORDER BY observed_at, rowid`).all(id);
+  const getVerifiedSelectiveOffers = (id) => db.prepare(`SELECT offer.id, offer.last_verified_at AS lastVerifiedAt
+    FROM catalog_crawl_runs run JOIN catalog_crawl_staging staged ON staged.run_id=run.id
+    JOIN catalog_offers offer ON offer.store_id=run.store_id AND offer.source_offer_key=staged.source_offer_key
+    WHERE run.id=? AND run.type='selective' AND run.status='complete' AND run.dry_run=0
+      AND run.evidence_kind='direct_http' AND offer.evidence_kind='direct_http'
+      AND offer.last_verified_at=json_extract(staged.payload, '$.observedAt')
+    ORDER BY offer.id`).all(id);
 
   return { beginCrawl, beginOfferExport, beginBrowserCapture, reserveCrawlRequest, stageCrawlPage, finishCrawl, getCrawlRun, runHistory,
-    listDueStores, getOfferHistory, resumeStore };
+    listDueStores, getOfferHistory, getVerifiedSelectiveOffers, resumeStore };
 }
